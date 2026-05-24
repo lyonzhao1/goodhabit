@@ -9,33 +9,24 @@ import {
   Animated,
   RefreshControl,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useModeStore } from '../../src/store/modeStore';
 import { useChildStore } from '../../src/store/childStore';
 import { getTasks, getTodayCompletions, completeTask } from '../../src/services/taskService';
 import { getChild } from '../../src/services/childService';
-import { COLORS, FONTS, SPACING, RADIUS } from '../../src/constants/theme';
+import { COLORS, FONTS, SPACING, RADIUS, CHILD_NIGHT_GRADIENT, SCORE_GRADIENT } from '../../src/constants/theme';
 import { getUnlockedAnimals, checkNewUnlock } from '../../src/constants/oceanAnimals';
 import { Database } from '../../src/services/supabase';
 import UnlockModal from '../../src/components/child/UnlockModal';
+import StarField from '../../src/components/common/StarField';
 
 type Task = Database['tasks'];
 
-// 任务图标映射
 const TASK_ICONS: Record<string, string> = {
-  '刷牙': '🪥',
-  '洗脸': '🧼',
-  '洗澡': '🛁',
-  '吃饭': '🍽️',
-  '做作业': '📚',
-  '阅读': '📖',
-  '整理': '🧹',
-  '收拾玩具': '🧸',
-  '运动': '⚽',
-  '练琴': '🎹',
-  '画画': '🎨',
-  '早睡': '🌙',
-  '起床': '☀️',
-  '喝水': '💧',
+  '刷牙': '🪥', '洗脸': '🧼', '洗澡': '🛁', '吃饭': '🍽️',
+  '做作业': '📚', '阅读': '📖', '整理': '🧹', '收拾玩具': '🧸',
+  '运动': '⚽', '练琴': '🎹', '画画': '🎨', '早睡': '🌙',
+  '起床': '☀️', '喝水': '💧',
 };
 
 function getTaskIcon(name: string): string {
@@ -44,6 +35,12 @@ function getTaskIcon(name: string): string {
   }
   return '⭐';
 }
+
+// 任务卡片彩色图标背景
+const ICON_COLORS = [
+  '#FF6B6B', '#FFB347', '#FFD93D', '#6EE7B7',
+  '#A78BFA', '#F472B6', '#7C5CFC', '#55EFC4',
+];
 
 export default function ChildTaskScreen() {
   const { selectedChild } = useModeStore();
@@ -54,7 +51,6 @@ export default function ChildTaskScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [unlockAnimal, setUnlockAnimal] = useState<any>(null);
 
-  // 每个任务独立的弹跳动画
   const bounceAnims = useRef<{ [key: string]: Animated.Value }>({}).current;
 
   async function loadData() {
@@ -127,32 +123,49 @@ export default function ChildTaskScreen() {
   const { nextAnimal, progressToNext } = getUnlockedAnimals(childPoints.total);
   const allDone = completedCount === tasks.length && tasks.length > 0;
 
-  // 今天的日期
   const today = new Date();
   const dateStr = `${today.getMonth() + 1}月${today.getDate()}日`;
   const weekDays = ['日', '一', '二', '三', '四', '五', '六'];
   const dateDisplay = `${dateStr} 周${weekDays[today.getDay()]}`;
 
-  // 随机鼓励文案
   const encouragements = ['加油哦！💪', '你是最棒的！🌟', '每天进步一点点！', '继续坚持！🎯'];
   const encourage = encouragements[today.getDate() % encouragements.length];
 
   if (!selectedChild) {
     return (
-      <View style={styles.center}>
-        <Text style={styles.noChild}>🌊 请先在家长模式选择小朋友</Text>
-      </View>
+      <LinearGradient colors={CHILD_NIGHT_GRADIENT.colors as [string, string, string]} style={styles.center}>
+        <Text style={styles.noChild}>⭐ 请先在家长模式选择小朋友</Text>
+      </LinearGradient>
     );
   }
 
   return (
     <View style={styles.container}>
+      {/* 星空背景渐变 */}
+      <LinearGradient
+        colors={CHILD_NIGHT_GRADIENT.colors as [string, string, string]}
+        style={StyleSheet.absoluteFill}
+      />
+      {/* 星星粒子 */}
+      <StarField />
+
       <ScrollView
         contentContainerStyle={styles.scroll}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={COLORS.primary} />}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={handleRefresh}
+            tintColor="#A78BFA"
+          />
+        }
       >
-        {/* 积分展示卡片 */}
-        <View style={styles.pointsCard}>
+        {/* 积分展示卡片 - 粉紫渐变 */}
+        <LinearGradient
+          colors={SCORE_GRADIENT.colors as [string, string, string]}
+          start={SCORE_GRADIENT.start}
+          end={SCORE_GRADIENT.end}
+          style={styles.pointsCard}
+        >
           <View style={styles.dateRow}>
             <Text style={styles.dateText}>📅 {dateDisplay}</Text>
           </View>
@@ -160,11 +173,11 @@ export default function ChildTaskScreen() {
             <Text style={styles.starIcon}>⭐</Text>
             <Text style={styles.pointsValue}>{childPoints.current}</Text>
           </View>
-          <Text style={styles.pointsLabel}>我的积分</Text>
+          <Text style={styles.pointsLabel}>我的星星</Text>
           <View style={styles.pointsDetail}>
-            <Text style={styles.detailText}>累计 {childPoints.total} 颗星 · {encourage}</Text>
+            <Text style={styles.detailText}>累计 {childPoints.total} 颗 · {encourage}</Text>
           </View>
-        </View>
+        </LinearGradient>
 
         {/* 下一个动物进度 */}
         {nextAnimal && (
@@ -180,7 +193,12 @@ export default function ChildTaskScreen() {
               <Text style={styles.progressPct}>{progressToNext}%</Text>
             </View>
             <View style={styles.progressBarBg}>
-              <View style={[styles.progressBarFill, { width: `${progressToNext}%` }]} />
+              <LinearGradient
+                colors={['#7C5CFC', '#F0ABFC']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 0 }}
+                style={[styles.progressBarFill, { width: `${progressToNext}%` as any }]}
+              />
             </View>
             <Text style={styles.progressHint}>
               还需 {nextAnimal.unlockPoints - childPoints.total} 颗星就能见到 {nextAnimal.name} 啦！
@@ -208,25 +226,27 @@ export default function ChildTaskScreen() {
         {/* 任务列表 */}
         {tasks.length === 0 ? (
           <View style={styles.emptyCard}>
-            <Text style={styles.emptyEmoji}>🌟</Text>
+            <Text style={styles.emptyEmoji}>⭐</Text>
             <Text style={styles.emptyText}>爸爸妈妈还没设置任务哦</Text>
             <Text style={styles.emptyDesc}>让他们帮你添加一些有趣的事情吧！</Text>
           </View>
         ) : (
-          tasks.map((task) => {
+          tasks.map((task, index) => {
             const done = completedIds.includes(task.id);
             const bounceAnim = getBounceAnim(task.id);
             const icon = getTaskIcon(task.name);
+            const iconBg = ICON_COLORS[index % ICON_COLORS.length];
 
             return (
               <Animated.View key={task.id} style={{ transform: [{ scale: bounceAnim }] }}>
                 <TouchableOpacity
                   onPress={() => handleCompleteTask(task)}
                   disabled={done}
-                  activeOpacity={0.7}
+                  activeOpacity={0.75}
                 >
                   <View style={[styles.taskCard, done ? styles.taskCardDone : null]}>
-                    <View style={[styles.taskIconWrap, done ? styles.taskIconWrapDone : null]}>
+                    {/* 圆形彩色图标 */}
+                    <View style={[styles.taskIconWrap, { backgroundColor: done ? 'rgba(110,231,183,0.3)' : iconBg + '33' }]}>
                       <Text style={styles.taskIcon}>{done ? '✅' : icon}</Text>
                     </View>
                     <View style={styles.taskContent}>
@@ -248,9 +268,9 @@ export default function ChildTaskScreen() {
             );
           })
         )}
+        <View style={{ height: SPACING.xxl }} />
       </ScrollView>
 
-      {/* 解锁动物弹窗 */}
       <UnlockModal
         visible={!!unlockAnimal}
         animal={unlockAnimal}
@@ -261,147 +281,136 @@ export default function ChildTaskScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.childBg },
-  scroll: { padding: SPACING.md, paddingBottom: SPACING.xxl },
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: COLORS.childBg },
-  noChild: { color: COLORS.textSecondary, fontSize: FONTS.regular },
+  container: { flex: 1 },
+  scroll: { padding: SPACING.md },
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  noChild: { color: 'rgba(255,255,255,0.8)', fontSize: FONTS.regular },
 
   // 积分卡片
   pointsCard: {
-    backgroundColor: COLORS.primary,
     borderRadius: RADIUS.xxl,
     padding: SPACING.lg,
     alignItems: 'center',
     marginBottom: SPACING.md,
-    shadowColor: COLORS.primary,
+    shadowColor: '#7C5CFC',
     shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.3,
-    shadowRadius: 12,
+    shadowOpacity: 0.5,
+    shadowRadius: 16,
     elevation: 8,
   },
   dateRow: {
     alignSelf: 'flex-start',
-    backgroundColor: 'rgba(255,255,255,0.15)',
+    backgroundColor: 'rgba(255,255,255,0.2)',
     paddingHorizontal: SPACING.sm,
     paddingVertical: 4,
     borderRadius: RADIUS.full,
     marginBottom: SPACING.sm,
   },
-  dateText: { fontSize: FONTS.tiny, color: 'rgba(255,255,255,0.85)', fontWeight: '600' },
+  dateText: { fontSize: FONTS.tiny, color: 'rgba(255,255,255,0.9)', fontWeight: '600' },
   starsRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 4 },
-  starIcon: { fontSize: 36, marginRight: SPACING.sm },
-  pointsValue: { fontSize: FONTS.display, fontWeight: '800', color: COLORS.white },
-  pointsLabel: { fontSize: FONTS.regular, color: 'rgba(255,255,255,0.9)', fontWeight: '600' },
+  starIcon: { fontSize: 40, marginRight: SPACING.sm },
+  pointsValue: { fontSize: FONTS.display, fontWeight: '800', color: '#FFFFFF' },
+  pointsLabel: { fontSize: FONTS.regular, color: 'rgba(255,255,255,0.95)', fontWeight: '700' },
   pointsDetail: { marginTop: SPACING.sm },
-  detailText: { fontSize: FONTS.small, color: 'rgba(255,255,255,0.7)' },
+  detailText: { fontSize: FONTS.small, color: 'rgba(255,255,255,0.8)' },
 
-  // 下一个动物进度
+  // 进度卡片（玻璃态）
   progressSection: {
-    backgroundColor: COLORS.white,
+    backgroundColor: 'rgba(255,255,255,0.1)',
     borderRadius: RADIUS.xl,
     padding: SPACING.md,
     marginBottom: SPACING.md,
-    shadowColor: COLORS.cardShadow,
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 1,
-    shadowRadius: 8,
-    elevation: 3,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.2)',
   },
   progressHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: SPACING.sm },
   nextAnimalInfo: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm },
   nextAnimalEmoji: { fontSize: 36 },
-  nextAnimalName: { fontSize: FONTS.small, color: COLORS.textMuted },
-  nextAnimalLabel: { fontSize: FONTS.regular, fontWeight: '700', color: COLORS.textPrimary },
-  progressPct: { fontSize: FONTS.large, fontWeight: '800', color: COLORS.primary },
+  nextAnimalName: { fontSize: FONTS.small, color: 'rgba(255,255,255,0.6)' },
+  nextAnimalLabel: { fontSize: FONTS.regular, fontWeight: '700', color: '#FFFFFF' },
+  progressPct: { fontSize: FONTS.large, fontWeight: '800', color: COLORS.accent },
   progressBarBg: {
-    height: 14,
-    backgroundColor: COLORS.disabled,
+    height: 12,
+    backgroundColor: 'rgba(255,255,255,0.15)',
     borderRadius: RADIUS.full,
     overflow: 'hidden',
     marginBottom: SPACING.xs,
   },
   progressBarFill: {
     height: '100%',
-    backgroundColor: COLORS.primaryLight,
     borderRadius: RADIUS.full,
   },
-  progressHint: { fontSize: FONTS.small, color: COLORS.textSecondary, textAlign: 'center' },
+  progressHint: { fontSize: FONTS.small, color: 'rgba(255,255,255,0.7)', textAlign: 'center' },
 
   // 任务标题
   sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: SPACING.md },
-  sectionTitle: { fontSize: FONTS.large, fontWeight: '700', color: COLORS.textPrimary },
+  sectionTitle: { fontSize: FONTS.large, fontWeight: '700', color: '#FFFFFF' },
   taskCounter: {
-    backgroundColor: COLORS.primary,
+    backgroundColor: 'rgba(167,139,250,0.3)',
     paddingHorizontal: SPACING.md,
     paddingVertical: SPACING.xs,
     borderRadius: RADIUS.full,
+    borderWidth: 1,
+    borderColor: 'rgba(167,139,250,0.5)',
   },
-  counterText: { fontSize: FONTS.small, fontWeight: '700', color: COLORS.white },
+  counterText: { fontSize: FONTS.small, fontWeight: '700', color: '#A78BFA' },
 
   // 全部完成
   allDoneCard: {
-    backgroundColor: COLORS.accentLight,
+    backgroundColor: 'rgba(255,215,0,0.15)',
     borderRadius: RADIUS.xl,
     padding: SPACING.lg,
     alignItems: 'center',
     marginBottom: SPACING.md,
     borderWidth: 2,
-    borderColor: COLORS.accent,
+    borderColor: 'rgba(255,215,0,0.4)',
   },
   allDoneEmoji: { fontSize: 48, marginBottom: SPACING.sm },
-  allDoneTitle: { fontSize: FONTS.large, fontWeight: '800', color: COLORS.textPrimary },
-  allDoneDesc: { fontSize: FONTS.regular, color: COLORS.textSecondary, marginTop: 4 },
+  allDoneTitle: { fontSize: FONTS.large, fontWeight: '800', color: '#FFD93D' },
+  allDoneDesc: { fontSize: FONTS.regular, color: 'rgba(255,255,255,0.8)', marginTop: 4 },
 
   // 空状态
   emptyCard: { alignItems: 'center', paddingVertical: SPACING.xxl },
   emptyEmoji: { fontSize: 60, marginBottom: SPACING.sm },
-  emptyText: { fontSize: FONTS.regular, fontWeight: '600', color: COLORS.textPrimary },
-  emptyDesc: { fontSize: FONTS.small, color: COLORS.textSecondary, marginTop: 4 },
+  emptyText: { fontSize: FONTS.regular, fontWeight: '600', color: '#FFFFFF' },
+  emptyDesc: { fontSize: FONTS.small, color: 'rgba(255,255,255,0.6)', marginTop: 4 },
 
-  // 任务卡片
+  // 任务卡片（玻璃态）
   taskCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.white,
+    backgroundColor: 'rgba(255,255,255,0.1)',
     borderRadius: RADIUS.xl,
     padding: SPACING.md,
     marginBottom: SPACING.sm,
-    shadowColor: COLORS.cardShadow,
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 1,
-    shadowRadius: 8,
-    elevation: 3,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.15)',
   },
   taskCardDone: {
-    backgroundColor: '#F0FFF4',
-    borderWidth: 2,
-    borderColor: COLORS.success,
-    shadowOpacity: 0,
-    elevation: 0,
+    backgroundColor: 'rgba(110,231,183,0.12)',
+    borderColor: 'rgba(110,231,183,0.3)',
   },
   taskIconWrap: {
     width: 52,
     height: 52,
     borderRadius: 26,
-    backgroundColor: COLORS.accentLight,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: SPACING.md,
   },
-  taskIconWrapDone: {
-    backgroundColor: '#D4EDDA',
-  },
   taskIcon: { fontSize: 28 },
   taskContent: { flex: 1 },
-  taskName: { fontSize: FONTS.regular, fontWeight: '600', color: COLORS.textPrimary },
-  taskNameDone: { color: COLORS.textMuted },
+  taskName: { fontSize: FONTS.regular, fontWeight: '600', color: '#FFFFFF' },
+  taskNameDone: { color: 'rgba(255,255,255,0.5)' },
   taskPoints: { fontSize: FONTS.small, fontWeight: '700', color: COLORS.accent, marginTop: 2 },
   taskPointsDone: { color: COLORS.success },
   doneBadge: {
-    backgroundColor: COLORS.success,
+    backgroundColor: 'rgba(110,231,183,0.25)',
     paddingHorizontal: SPACING.sm,
     paddingVertical: 4,
     borderRadius: RADIUS.sm,
+    borderWidth: 1,
+    borderColor: 'rgba(110,231,183,0.4)',
   },
-  doneBadgeText: { fontSize: FONTS.small, fontWeight: '700', color: COLORS.white },
+  doneBadgeText: { fontSize: FONTS.small, fontWeight: '700', color: '#6EE7B7' },
 });

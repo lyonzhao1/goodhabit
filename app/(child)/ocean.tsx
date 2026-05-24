@@ -8,10 +8,12 @@ import {
   Modal,
   Dimensions,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useModeStore } from '../../src/store/modeStore';
 import { useChildStore } from '../../src/store/childStore';
 import { OCEAN_ANIMALS, getUnlockedAnimals } from '../../src/constants/oceanAnimals';
-import { COLORS, FONTS, SPACING, RADIUS } from '../../src/constants/theme';
+import { COLORS, FONTS, SPACING, RADIUS, CHILD_NIGHT_GRADIENT, SCORE_GRADIENT } from '../../src/constants/theme';
+import StarField from '../../src/components/common/StarField';
 
 const { width } = Dimensions.get('window');
 const CARD_SIZE = (width - SPACING.md * 2 - SPACING.sm * 2) / 3;
@@ -24,26 +26,34 @@ export default function OceanScreen() {
 
   const child = children.find((c) => c.id === selectedChild?.id) ?? selectedChild;
   const totalPoints = child?.total_points ?? 0;
-  const { unlocked, locked, nextAnimal, progressToNext } = getUnlockedAnimals(totalPoints);
+  const { unlocked, nextAnimal, progressToNext } = getUnlockedAnimals(totalPoints);
 
   const handleAnimalPress = (animal: any) => {
     const isUnlocked = animal.unlockPoints <= totalPoints;
     if (isUnlocked) {
       setSelectedAnimal(animal);
     } else {
-      setShowUnlockHint({
-        animal,
-        pointsNeeded: animal.unlockPoints - totalPoints,
-      });
+      setShowUnlockHint({ animal, pointsNeeded: animal.unlockPoints - totalPoints });
     }
   };
 
   return (
     <View style={styles.container}>
+      <LinearGradient
+        colors={CHILD_NIGHT_GRADIENT.colors as [string, string, string]}
+        style={StyleSheet.absoluteFill}
+      />
+      <StarField />
+
       <ScrollView contentContainerStyle={styles.scroll}>
-        {/* 海洋探险头部 */}
-        <View style={styles.headerCard}>
-          <Text style={styles.headerTitle}>🌊 海洋探险记</Text>
+        {/* 头部卡片 - 粉紫渐变 */}
+        <LinearGradient
+          colors={SCORE_GRADIENT.colors as [string, string, string]}
+          start={SCORE_GRADIENT.start}
+          end={SCORE_GRADIENT.end}
+          style={styles.headerCard}
+        >
+          <Text style={styles.headerTitle}>🌊 星海探险记</Text>
           <View style={styles.statsRow}>
             <View style={styles.statItem}>
               <Text style={styles.statNumber}>{unlocked.length}</Text>
@@ -66,7 +76,12 @@ export default function OceanScreen() {
                 <Text style={styles.progressPct}>{progressToNext}%</Text>
               </View>
               <View style={styles.progressBg}>
-                <View style={[styles.progressFill, { width: `${progressToNext}%` }]} />
+                <LinearGradient
+                  colors={['rgba(255,255,255,0.9)', 'rgba(255,255,255,0.6)']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={[styles.progressFill, { width: `${progressToNext}%` as any }]}
+                />
               </View>
             </View>
           )}
@@ -74,13 +89,15 @@ export default function OceanScreen() {
           {!nextAnimal && (
             <View style={styles.allUnlockedBox}>
               <Text style={styles.allUnlockedEmoji}>🎊</Text>
-              <Text style={styles.allUnlockedText}>太厉害啦！你发现了所有海洋朋友！</Text>
+              <Text style={styles.allUnlockedText}>太厉害啦！你发现了所有朋友！</Text>
             </View>
           )}
-        </View>
+        </LinearGradient>
 
-        {/* 海洋动物网格 */}
-        <Text style={styles.sectionTitle}>🐠 我的海洋朋友</Text>
+        {/* 网格标题 */}
+        <Text style={styles.sectionTitle}>✨ 我的星海朋友</Text>
+
+        {/* 动物网格 */}
         <View style={styles.grid}>
           {OCEAN_ANIMALS.map((animal) => {
             const isUnlocked = animal.unlockPoints <= totalPoints;
@@ -90,18 +107,16 @@ export default function OceanScreen() {
                 style={[
                   styles.animalCard,
                   isUnlocked
-                    ? { backgroundColor: animal.color + '20', borderColor: animal.color + '60' }
+                    ? { backgroundColor: animal.color + '25', borderColor: animal.color + '60' }
                     : styles.animalCardLocked,
                 ]}
                 onPress={() => handleAnimalPress(animal)}
                 activeOpacity={0.7}
               >
                 <View style={styles.emojiContainer}>
-                  {/* 始终显示动物 emoji，未解锁时半透明 */}
                   <Text style={[styles.animalEmoji, !isUnlocked && styles.emojiLocked]}>
                     {animal.emoji}
                   </Text>
-                  {/* 未解锁时小锁角标 */}
                   {!isUnlocked && (
                     <View style={styles.lockCorner}>
                       <Text style={styles.lockSmall}>🔒</Text>
@@ -124,6 +139,7 @@ export default function OceanScreen() {
             );
           })}
         </View>
+        <View style={{ height: SPACING.xxl }} />
       </ScrollView>
 
       {/* 动物详情弹窗 */}
@@ -133,13 +149,9 @@ export default function OceanScreen() {
           activeOpacity={1}
           onPress={() => setSelectedAnimal(null)}
         >
-          <View
-            style={[
-              styles.modalBox,
-              selectedAnimal && { borderTopColor: selectedAnimal.color, borderTopWidth: 4 },
-            ]}
-          >
-            <View style={[styles.modalEmojiBg, { backgroundColor: selectedAnimal?.color + '20' }]}>
+          <View style={styles.modalBox}>
+            <View style={[styles.modalTopBar, { backgroundColor: selectedAnimal?.color }]} />
+            <View style={[styles.modalEmojiBg, { backgroundColor: (selectedAnimal?.color ?? '#7C5CFC') + '25' }]}>
               <Text style={styles.modalEmoji}>{selectedAnimal?.emoji}</Text>
             </View>
             <Text style={[styles.modalName, { color: selectedAnimal?.color }]}>
@@ -184,39 +196,42 @@ export default function OceanScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.childBg },
-  scroll: { padding: SPACING.md, paddingBottom: SPACING.xxl },
+  container: { flex: 1 },
+  scroll: { padding: SPACING.md },
 
   // 头部卡片
   headerCard: {
-    backgroundColor: COLORS.primary,
     borderRadius: RADIUS.xxl,
     padding: SPACING.lg,
     marginBottom: SPACING.md,
+    shadowColor: '#7C5CFC',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.4,
+    shadowRadius: 16,
+    elevation: 8,
   },
-  headerTitle: { fontSize: FONTS.title, fontWeight: '800', color: COLORS.white, marginBottom: SPACING.md, textAlign: 'center' },
+  headerTitle: { fontSize: FONTS.title, fontWeight: '800', color: '#FFFFFF', marginBottom: SPACING.md, textAlign: 'center' },
   statsRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginBottom: SPACING.md },
   statItem: { alignItems: 'center', paddingHorizontal: SPACING.lg },
-  statNumber: { fontSize: FONTS.heading, fontWeight: '800', color: COLORS.white },
+  statNumber: { fontSize: FONTS.heading, fontWeight: '800', color: '#FFFFFF' },
   statLabel: { fontSize: FONTS.small, color: 'rgba(255,255,255,0.8)' },
   statDivider: { width: 1, height: 40, backgroundColor: 'rgba(255,255,255,0.3)' },
 
-  // 进度
   progressSection: { marginTop: SPACING.sm },
   progressRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
   nextAnimalInfo: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm },
   nextEmoji: { fontSize: 24 },
-  nextLabel: { fontSize: FONTS.small, color: 'rgba(255,255,255,0.9)', fontWeight: '600' },
+  nextLabel: { fontSize: FONTS.small, color: 'rgba(255,255,255,0.95)', fontWeight: '600' },
   progressPct: { fontSize: FONTS.small, color: COLORS.accent, fontWeight: '700' },
   progressBg: { height: 10, backgroundColor: 'rgba(255,255,255,0.2)', borderRadius: RADIUS.full, overflow: 'hidden' },
-  progressFill: { height: '100%', backgroundColor: COLORS.accent, borderRadius: RADIUS.full },
+  progressFill: { height: '100%', borderRadius: RADIUS.full },
 
   allUnlockedBox: { alignItems: 'center', marginTop: SPACING.sm },
   allUnlockedEmoji: { fontSize: 36, marginBottom: 4 },
   allUnlockedText: { fontSize: FONTS.regular, color: COLORS.accent, fontWeight: '700', textAlign: 'center' },
 
   // 网格
-  sectionTitle: { fontSize: FONTS.large, fontWeight: '700', color: COLORS.textPrimary, marginBottom: SPACING.md },
+  sectionTitle: { fontSize: FONTS.large, fontWeight: '700', color: '#FFFFFF', marginBottom: SPACING.md },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.sm },
 
   animalCard: {
@@ -229,32 +244,32 @@ const styles = StyleSheet.create({
     padding: SPACING.xs,
   },
   animalCardLocked: {
-    backgroundColor: COLORS.disabled,
-    borderColor: COLORS.border,
+    backgroundColor: 'rgba(124,92,252,0.15)',
+    borderColor: 'rgba(167,139,250,0.3)',
   },
   emojiContainer: { position: 'relative', marginBottom: 4 },
   animalEmoji: { fontSize: 40 },
-  emojiLocked: { opacity: 0.35 },
-  lockCorner: {
-    position: 'absolute',
-    bottom: -2,
-    right: -6,
-  },
+  emojiLocked: { opacity: 0.3 },
+  lockCorner: { position: 'absolute', bottom: -2, right: -6 },
   lockSmall: { fontSize: 12 },
   animalName: { fontSize: FONTS.small, fontWeight: '700', textAlign: 'center' },
-  nameLocked: { color: COLORS.textMuted },
-  pointsNeeded: { fontSize: 11, color: COLORS.textMuted, marginTop: 2 },
+  nameLocked: { color: 'rgba(255,255,255,0.4)' },
+  pointsNeeded: { fontSize: 11, color: 'rgba(255,255,255,0.5)', marginTop: 2 },
 
   // 详情弹窗
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center', padding: SPACING.lg },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'center', alignItems: 'center', padding: SPACING.lg },
   modalBox: {
-    backgroundColor: COLORS.white,
+    backgroundColor: 'rgba(30,20,60,0.95)',
     borderRadius: RADIUS.xxl,
     padding: SPACING.xl,
     alignItems: 'center',
     width: '100%',
     maxWidth: 340,
+    borderWidth: 1,
+    borderColor: 'rgba(167,139,250,0.3)',
+    overflow: 'hidden',
   },
+  modalTopBar: { position: 'absolute', top: 0, left: 0, right: 0, height: 4 },
   modalEmojiBg: {
     width: 100,
     height: 100,
@@ -262,36 +277,30 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: SPACING.md,
+    marginTop: SPACING.sm,
   },
   modalEmoji: { fontSize: 60 },
   modalName: { fontSize: FONTS.title, fontWeight: '800', marginBottom: SPACING.md },
-  modalDesc: { fontSize: FONTS.regular, color: COLORS.textSecondary, textAlign: 'center', lineHeight: 26, marginBottom: SPACING.lg },
-  closeBtn: {
-    paddingHorizontal: SPACING.xl,
-    paddingVertical: SPACING.md,
-    borderRadius: RADIUS.full,
-  },
-  closeBtnText: { fontSize: FONTS.regular, fontWeight: '700', color: COLORS.white },
+  modalDesc: { fontSize: FONTS.regular, color: 'rgba(255,255,255,0.7)', textAlign: 'center', lineHeight: 26, marginBottom: SPACING.lg },
+  closeBtn: { paddingHorizontal: SPACING.xl, paddingVertical: SPACING.md, borderRadius: RADIUS.full },
+  closeBtnText: { fontSize: FONTS.regular, fontWeight: '700', color: '#FFFFFF' },
 
   // 未解锁提示弹窗
   hintModalBox: {
-    backgroundColor: COLORS.white,
+    backgroundColor: 'rgba(30,20,60,0.95)',
     borderRadius: RADIUS.xxl,
     padding: SPACING.xl,
     alignItems: 'center',
     width: '100%',
     maxWidth: 320,
+    borderWidth: 1,
+    borderColor: 'rgba(167,139,250,0.3)',
   },
   hintEmoji: { fontSize: 60, marginBottom: SPACING.md },
-  hintTitle: { fontSize: FONTS.large, fontWeight: '700', color: COLORS.textPrimary, marginBottom: SPACING.sm, textAlign: 'center' },
-  hintDesc: { fontSize: FONTS.regular, color: COLORS.textSecondary, textAlign: 'center', marginBottom: SPACING.sm },
+  hintTitle: { fontSize: FONTS.large, fontWeight: '700', color: '#FFFFFF', marginBottom: SPACING.sm, textAlign: 'center' },
+  hintDesc: { fontSize: FONTS.regular, color: 'rgba(255,255,255,0.7)', textAlign: 'center', marginBottom: SPACING.sm },
   highlight: { color: COLORS.accent, fontWeight: '800' },
-  hintMotivation: { fontSize: FONTS.small, color: COLORS.textMuted, marginBottom: SPACING.lg },
-  hintCloseBtn: {
-    backgroundColor: COLORS.primary,
-    paddingHorizontal: SPACING.xl,
-    paddingVertical: SPACING.md,
-    borderRadius: RADIUS.full,
-  },
-  hintCloseBtnText: { fontSize: FONTS.regular, fontWeight: '700', color: COLORS.white },
+  hintMotivation: { fontSize: FONTS.small, color: 'rgba(255,255,255,0.5)', marginBottom: SPACING.lg },
+  hintCloseBtn: { backgroundColor: COLORS.primary, paddingHorizontal: SPACING.xl, paddingVertical: SPACING.md, borderRadius: RADIUS.full },
+  hintCloseBtnText: { fontSize: FONTS.regular, fontWeight: '700', color: '#FFFFFF' },
 });
