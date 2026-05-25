@@ -5,7 +5,7 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "dark",
     "scheme": "goodhabit",
     "ios": {
       "supportsTablet": false,
@@ -13,8 +13,9 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#0077B6",
-        "foregroundImage": "./assets/adaptive-icon.png"
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "package": "com.goodhabit.app"
     },
@@ -28,6 +29,14 @@
     ],
     "experiments": {
       "typedRoutes": true
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "71bdeb41-4107-4bca-a0f3-0dc2cd373c09"
+      },
+      "supabaseUrl": "https://yillgejvolwgizosxjtl.supabase.co",
+      "supabaseAnonKey": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InlpbGxnZWp2b2x3Z2l6b3N4anRsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzk0MTgzMDMsImV4cCI6MjA5NDk5NDMwM30.TIcQhXn3WKTcmon0yssqccpctXDffAAUfYlhnBwiCJo"
     }
   }
 }
