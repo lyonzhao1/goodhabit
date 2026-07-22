@@ -182,6 +182,7 @@ CREATE OR REPLACE FUNCTION complete_task(
 RETURNS VOID
 LANGUAGE plpgsql
 SECURITY DEFINER -- 绕过 RLS，由函数内部做鉴权
+SET search_path = '' -- 防御 search_path 注入攻击
 AS $$
 BEGIN
   -- 鉴权：验证当前用户是该孩子的家长
@@ -227,6 +228,7 @@ CREATE OR REPLACE FUNCTION adjust_points(
 RETURNS VOID
 LANGUAGE plpgsql
 SECURITY DEFINER
+SET search_path = '' -- 防御 search_path 注入攻击
 AS $$
 DECLARE
   v_current_points INTEGER;
@@ -287,6 +289,7 @@ CREATE OR REPLACE FUNCTION confirm_redemption(
 RETURNS VOID
 LANGUAGE plpgsql
 SECURITY DEFINER
+SET search_path = '' -- 防御 search_path 注入攻击
 AS $$
 DECLARE
   v_redemption RECORD;

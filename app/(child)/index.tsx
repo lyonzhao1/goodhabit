@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState, useRef, useCallback, memo } from 'react';
 import {
   View,
   Text,
@@ -42,6 +42,54 @@ const ICON_COLORS = [
   '#A78BFA', '#F472B6', '#7C5CFC', '#55EFC4',
 ];
 
+// 使用 React.memo 避免任务卡片不必要的重渲染
+const CheckTaskCard = memo(function CheckTaskCard({
+  task,
+  index,
+  done,
+  onPress,
+}: {
+  task: Task;
+  index: number;
+  done: boolean;
+  onPress: (task: Task) => void;
+}) {
+  const bounceAnim = useRef(new Animated.Value(1)).current;
+
+  const handlePress = () => {
+    if (done) return;
+    Animated.sequence([
+      Animated.timing(bounceAnim, { toValue: 1.15, duration: 100, useNativeDriver: true }),
+      Animated.spring(bounceAnim, { toValue: 1, friction: 3, useNativeDriver: true }),
+    ]).start();
+    onPress(task);
+  };
+
+  const icon = getTaskIcon(task.name);
+  const iconBg = ICON_COLORS[index % ICON_COLORS.length];
+
+  return (
+    <Animated.View style={{ transform: [{ scale: bounceAnim }] }}>
+      <TouchableOpacity onPress={handlePress} disabled={done} activeOpacity={0.75}>
+        <View style={[styles.taskCard, done ? styles.taskCardDone : null]}>
+          <View style={[styles.taskIconWrap, { backgroundColor: done ? 'rgba(110,231,183,0.3)' : iconBg + '33' }]}>
+            <Text style={styles.taskIcon}>{done ? '✅' : icon}</Text>
+          </View>
+          <View style={styles.taskContent}>
+            <Text style={[styles.taskName, done ? styles.taskNameDone : null]}>{task.name}</Text>
+            <Text style={[styles.taskPoints, done ? styles.taskPointsDone : null]}>+{task.points} ⭐</Text>
+          </View>
+          {done && (
+            <View style={styles.doneBadge}>
+              <Text style={styles.doneBadgeText}>已完成</Text>
+            </View>
+          )}
+        </View>
+      </TouchableOpacity>
+    </Animated.View>
+  );
+});
+
 export default function ChildTaskScreen() {
   const { selectedChild } = useModeStore();
   const { updateChild } = useChildStore();
@@ -50,8 +98,6 @@ export default function ChildTaskScreen() {
   const [childPoints, setChildPoints] = useState({ total: 0, current: 0 });
   const [refreshing, setRefreshing] = useState(false);
   const [unlockAnimal, setUnlockAnimal] = useState<any>(null);
-
-  const bounceAnims = useRef<{ [key: string]: Animated.Value }>({}).current;
 
   async function loadData() {
     if (!selectedChild) return;
@@ -78,14 +124,7 @@ export default function ChildTaskScreen() {
     setRefreshing(false);
   }
 
-  function getBounceAnim(taskId: string) {
-    if (!bounceAnims[taskId]) {
-      bounceAnims[taskId] = new Animated.Value(1);
-    }
-    return bounceAnims[taskId];
-  }
-
-  async function handleCompleteTask(task: Task) {
+  const handleCompleteTask = useCallback(async (task: Task) => {
     if (!selectedChild) return;
     if (completedIds.includes(task.id)) return;
 
@@ -117,7 +156,7 @@ export default function ChildTaskScreen() {
         Alert.alert('哎呀', e.message);
       }
     }
-  }
+  }, [selectedChild, completedIds, childPoints, updateChild]);
 
   const completedCount = tasks.filter((t) => completedIds.includes(t.id)).length;
   const { nextAnimal, progressToNext } = getUnlockedAnimals(childPoints.total);
@@ -233,38 +272,14 @@ export default function ChildTaskScreen() {
         ) : (
           tasks.map((task, index) => {
             const done = completedIds.includes(task.id);
-            const bounceAnim = getBounceAnim(task.id);
-            const icon = getTaskIcon(task.name);
-            const iconBg = ICON_COLORS[index % ICON_COLORS.length];
-
             return (
-              <Animated.View key={task.id} style={{ transform: [{ scale: bounceAnim }] }}>
-                <TouchableOpacity
-                  onPress={() => handleCompleteTask(task)}
-                  disabled={done}
-                  activeOpacity={0.75}
-                >
-                  <View style={[styles.taskCard, done ? styles.taskCardDone : null]}>
-                    {/* 圆形彩色图标 */}
-                    <View style={[styles.taskIconWrap, { backgroundColor: done ? 'rgba(110,231,183,0.3)' : iconBg + '33' }]}>
-                      <Text style={styles.taskIcon}>{done ? '✅' : icon}</Text>
-                    </View>
-                    <View style={styles.taskContent}>
-                      <Text style={[styles.taskName, done ? styles.taskNameDone : null]}>
-                        {task.name}
-                      </Text>
-                      <Text style={[styles.taskPoints, done ? styles.taskPointsDone : null]}>
-                        +{task.points} ⭐
-                      </Text>
-                    </View>
-                    {done && (
-                      <View style={styles.doneBadge}>
-                        <Text style={styles.doneBadgeText}>已完成</Text>
-                      </View>
-                    )}
-                  </View>
-                </TouchableOpacity>
-              </Animated.View>
+              <CheckTaskCard
+                key={task.id}
+                task={task}
+                index={index}
+                done={done}
+                onPress={handleCompleteTask}
+              />
             );
           })
         )}

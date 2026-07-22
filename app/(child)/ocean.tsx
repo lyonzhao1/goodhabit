@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, memo, useCallback } from 'react';
 import {
   View,
   Text,
@@ -18,6 +18,53 @@ import StarField from '../../src/components/common/StarField';
 const { width } = Dimensions.get('window');
 const CARD_SIZE = (width - SPACING.md * 2 - SPACING.sm * 2) / 3;
 
+// 提取动物卡片为 memo 组件，避免整个网格重渲染
+const AnimalCard = memo(function AnimalCard({
+  animal,
+  isUnlocked,
+  onPress,
+}: {
+  animal: (typeof OCEAN_ANIMALS)[number];
+  isUnlocked: boolean;
+  onPress: (animal: (typeof OCEAN_ANIMALS)[number]) => void;
+}) {
+  return (
+    <TouchableOpacity
+      style={[
+        styles.animalCard,
+        isUnlocked
+          ? { backgroundColor: animal.color + '25', borderColor: animal.color + '60' }
+          : styles.animalCardLocked,
+      ]}
+      onPress={() => onPress(animal)}
+      activeOpacity={0.7}
+    >
+      <View style={styles.emojiContainer}>
+        <Text style={[styles.animalEmoji, !isUnlocked && styles.emojiLocked]}>
+          {animal.emoji}
+        </Text>
+        {!isUnlocked && (
+          <View style={styles.lockCorner}>
+            <Text style={styles.lockSmall}>🔒</Text>
+          </View>
+        )}
+      </View>
+      <Text
+        style={[
+          styles.animalName,
+          isUnlocked ? { color: animal.color } : styles.nameLocked,
+        ]}
+        numberOfLines={1}
+      >
+        {animal.name}
+      </Text>
+      {!isUnlocked && (
+        <Text style={styles.pointsNeeded}>{animal.unlockPoints}⭐</Text>
+      )}
+    </TouchableOpacity>
+  );
+});
+
 export default function OceanScreen() {
   const { selectedChild } = useModeStore();
   const { children } = useChildStore();
@@ -28,14 +75,14 @@ export default function OceanScreen() {
   const totalPoints = child?.total_points ?? 0;
   const { unlocked, nextAnimal, progressToNext } = getUnlockedAnimals(totalPoints);
 
-  const handleAnimalPress = (animal: any) => {
+  const handleAnimalPress = useCallback((animal: any) => {
     const isUnlocked = animal.unlockPoints <= totalPoints;
     if (isUnlocked) {
       setSelectedAnimal(animal);
     } else {
       setShowUnlockHint({ animal, pointsNeeded: animal.unlockPoints - totalPoints });
     }
-  };
+  }, [totalPoints]);
 
   return (
     <View style={styles.container}>
@@ -102,40 +149,12 @@ export default function OceanScreen() {
           {OCEAN_ANIMALS.map((animal) => {
             const isUnlocked = animal.unlockPoints <= totalPoints;
             return (
-              <TouchableOpacity
+              <AnimalCard
                 key={animal.id}
-                style={[
-                  styles.animalCard,
-                  isUnlocked
-                    ? { backgroundColor: animal.color + '25', borderColor: animal.color + '60' }
-                    : styles.animalCardLocked,
-                ]}
-                onPress={() => handleAnimalPress(animal)}
-                activeOpacity={0.7}
-              >
-                <View style={styles.emojiContainer}>
-                  <Text style={[styles.animalEmoji, !isUnlocked && styles.emojiLocked]}>
-                    {animal.emoji}
-                  </Text>
-                  {!isUnlocked && (
-                    <View style={styles.lockCorner}>
-                      <Text style={styles.lockSmall}>🔒</Text>
-                    </View>
-                  )}
-                </View>
-                <Text
-                  style={[
-                    styles.animalName,
-                    isUnlocked ? { color: animal.color } : styles.nameLocked,
-                  ]}
-                  numberOfLines={1}
-                >
-                  {animal.name}
-                </Text>
-                {!isUnlocked && (
-                  <Text style={styles.pointsNeeded}>{animal.unlockPoints}⭐</Text>
-                )}
-              </TouchableOpacity>
+                animal={animal}
+                isUnlocked={isUnlocked}
+                onPress={handleAnimalPress}
+              />
             );
           })}
         </View>

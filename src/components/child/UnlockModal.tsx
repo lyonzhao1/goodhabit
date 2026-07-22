@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, memo } from 'react';
 import {
   Modal,
   View,
@@ -19,7 +19,7 @@ interface UnlockModalProps {
   onClose: () => void;
 }
 
-export default function UnlockModal({ visible, animal, onClose }: UnlockModalProps) {
+function UnlockModal({ visible, animal, onClose }: UnlockModalProps) {
   const scaleAnim = useRef(new Animated.Value(0)).current;
   const rotateAnim = useRef(new Animated.Value(0)).current;
   const opacityAnim = useRef(new Animated.Value(0)).current;
@@ -108,6 +108,8 @@ export default function UnlockModal({ visible, animal, onClose }: UnlockModalPro
     </Modal>
   );
 }
+
+export default memo(UnlockModal);
 
 const styles = StyleSheet.create({
   overlay: {

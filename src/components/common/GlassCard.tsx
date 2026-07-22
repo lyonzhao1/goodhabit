@@ -8,7 +8,7 @@ interface GlassCardProps {
   padding?: number;
 }
 
-export default function GlassCard({ children, style, padding = 16 }: GlassCardProps) {
+export function GlassCard({ children, style, padding = 16 }: GlassCardProps) {
   return (
     <View style={[styles.card, { padding }, style]}>
       {children}
