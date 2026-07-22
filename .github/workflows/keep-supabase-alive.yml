@@ -1,0 +1,42 @@
+name: Keep Supabase Alive
+
+on:
+  schedule:
+    # 每30分钟执行一次 (UTC 时间)
+    - cron: '*/30 * * * *'
+  workflow_dispatch:  # 允许手动触发
+
+jobs:
+  ping-supabase:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    
+    steps:
+      - name: Ping Supabase REST API
+        run: |
+          echo "Pinging Supabase to keep it awake..."
+          RESPONSE=$(curl -s -o /dev/null -w "%{http_code}" \
+            "https://yillgejvolwgizosxjtl.supabase.co/rest/v1/" \
+            -H "apikey: ${{ secrets.SUPABASE_ANON_KEY }}" \
+            --connect-timeout 10 \
+            --max-time 30)
+          
+          if [ "$RESPONSE" = "200" ] || [ "$RESPONSE" = "401" ] || [ "$RESPONSE" = "404" ]; then
+            echo "✅ Supabase is awake! (HTTP $RESPONSE)"
+          else
+            echo "⚠️ Unexpected response: HTTP $RESPONSE"
+          fi
+
+      - name: Ping Supabase Auth
+        run: |
+          echo "Pinging Supabase Auth endpoint..."
+          RESPONSE=$(curl -s -o /dev/null -w "%{http_code}" \
+            "https://yillgejvolwgizosxjtl.supabase.co/auth/v1/health" \
+            --connect-timeout 10 \
+            --max-time 30)
+          
+          if [ "$RESPONSE" = "200" ]; then
+            echo "✅ Supabase Auth is healthy!"
+          else
+            echo "⚠️ Auth health check: HTTP $RESPONSE"
+          fi
