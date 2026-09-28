@@ -2,41 +2,43 @@ name: Keep Supabase Alive
 
 on:
   schedule:
-    # 每30分钟执行一次 (UTC 时间)
-    - cron: '*/30 * * * *'
-  workflow_dispatch:  # 允许手动触发
+    # 每 6 小时查一次库。官方标准是「过去 7 天每天有几次数据库请求」即可免于暂停。
+    - cron: '0 */6 * * *'
+  workflow_dispatch: # 允许在 Actions 页面手动触发
 
 jobs:
-  ping-supabase:
+  keep-alive:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    
+
     steps:
-      - name: Ping Supabase REST API
+      - name: 查询真实数据表（保活的关键：必须真正执行 SQL）
         run: |
-          echo "Pinging Supabase to keep it awake..."
-          RESPONSE=$(curl -s -o /dev/null -w "%{http_code}" \
-            "https://yillgejvolwgizosxjtl.supabase.co/rest/v1/" \
-            -H "apikey: ${{ secrets.SUPABASE_ANON_KEY }}" \
+          # 关键点：必须 SELECT 真实表（children），RLS 会把结果过滤为空数组 [],
+          # 但这条请求会真正落到 Postgres 执行，才计入「数据库活动」。
+          # 之前只 ping /rest/v1/ 根路径只会返回 OpenAPI 文档，碰不到数据库，
+          # 所以保活一直没生效，项目仍会被暂停。
+          #
+          # anon key 本来就会打包进 APK（app.json 的 extra 字段），属于公开值。
+          CODE=$(curl -s -o /tmp/resp.json -w "%{http_code}" \
+            "https://yillgejvolwgizosxjtl.supabase.co/rest/v1/children?select=id&limit=1" \
+            -H "apikey: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InlpbGxnZWp2b2x3Z2l6b3N4anRsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzk0MTgzMDMsImV4cCI6MjA5NDk5NDMwM30.TIcQhXn3WKTcmon0yssqccpctXDffAAUfYlhnBwiCJo" \
             --connect-timeout 10 \
             --max-time 30)
-          
-          if [ "$RESPONSE" = "200" ] || [ "$RESPONSE" = "401" ] || [ "$RESPONSE" = "404" ]; then
-            echo "✅ Supabase is awake! (HTTP $RESPONSE)"
-          else
-            echo "⚠️ Unexpected response: HTTP $RESPONSE"
+          echo "HTTP $CODE body: $(cat /tmp/resp.json)"
+          # 非 200 让整个 Job 标红，便于在 Actions 列表里一眼发现项目异常
+          if [ "$CODE" != "200" ]; then
+            echo "::error::Supabase keep-alive 查询失败（HTTP $CODE）—— 项目可能被暂停或端点异常"
+            exit 1
           fi
 
-      - name: Ping Supabase Auth
+      - name: Auth 健康检查
         run: |
-          echo "Pinging Supabase Auth endpoint..."
-          RESPONSE=$(curl -s -o /dev/null -w "%{http_code}" \
+          CODE=$(curl -s -o /dev/null -w "%{http_code}" \
             "https://yillgejvolwgizosxjtl.supabase.co/auth/v1/health" \
             --connect-timeout 10 \
             --max-time 30)
-          
-          if [ "$RESPONSE" = "200" ]; then
-            echo "✅ Supabase Auth is healthy!"
-          else
-            echo "⚠️ Auth health check: HTTP $RESPONSE"
+          echo "Auth health: HTTP $CODE"
+          if [ "$CODE" != "200" ]; then
+            echo "::warning::Auth 健康检查异常（HTTP $CODE），数据库活动本身已计入，不影响保活"
           fi
