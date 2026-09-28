@@ -6,12 +6,27 @@ import {
   StyleSheet,
   Animated,
   TouchableOpacity,
-  Dimensions,
+  useWindowDimensions,
 } from 'react-native';
-import { OceanAnimal } from '../../constants/oceanAnimals';
+import { OceanAnimal, getAnimalVisual } from '../../constants/oceanAnimals';
 import { COLORS, FONTS, RADIUS, SPACING } from '../../constants/theme';
+import VisualIcon from '../common/VisualIcon';
 
-const { width } = Dimensions.get('window');
+// 彩屑配置：位置/延迟/字号集中管理，避免散落在 JSX 里
+interface ConfettiSpec {
+  emoji: string;
+  left: `${number}%`;
+  size: number;
+  delay: number;
+}
+
+const CONFETTI: ConfettiSpec[] = [
+  { emoji: '🎊', left: '6%', size: 28, delay: 0 },
+  { emoji: '✨', left: '24%', size: 26, delay: 120 },
+  { emoji: '🎉', left: '44%', size: 30, delay: 60 },
+  { emoji: '⭐', left: '63%', size: 24, delay: 200 },
+  { emoji: '🌟', left: '81%', size: 28, delay: 160 },
+];
 
 interface UnlockModalProps {
   visible: boolean;
@@ -19,18 +34,21 @@ interface UnlockModalProps {
   onClose: () => void;
 }
 
+// 不直接 export default：文件末尾以 export default memo(UnlockModal) 导出（避免重渲染）
 function UnlockModal({ visible, animal, onClose }: UnlockModalProps) {
+  // 彩屑需要飘落整屏，高度用 useWindowDimensions 实时取
+  const { height: screenHeight } = useWindowDimensions();
   const scaleAnim = useRef(new Animated.Value(0)).current;
   const rotateAnim = useRef(new Animated.Value(0)).current;
   const opacityAnim = useRef(new Animated.Value(0)).current;
-  const confettiAnim = useRef(new Animated.Value(0)).current;
+  const confettiAnims = useRef(CONFETTI.map(() => new Animated.Value(0))).current;
 
   useEffect(() => {
     if (visible) {
       scaleAnim.setValue(0);
       rotateAnim.setValue(0);
       opacityAnim.setValue(0);
-      confettiAnim.setValue(0);
+      confettiAnims.forEach((a) => a.setValue(0));
 
       Animated.parallel([
         Animated.spring(scaleAnim, {
@@ -50,11 +68,17 @@ function UnlockModal({ visible, animal, onClose }: UnlockModalProps) {
           Animated.timing(rotateAnim, { toValue: -0.05, duration: 150, useNativeDriver: true }),
           Animated.timing(rotateAnim, { toValue: 0, duration: 100, useNativeDriver: true }),
         ]),
-        Animated.timing(confettiAnim, {
-          toValue: 1,
-          duration: 1500,
-          useNativeDriver: true,
-        }),
+        // 逐条飘落，用 transform 驱动（top 等布局属性不支持原生驱动）
+        ...CONFETTI.map((item, i) =>
+          Animated.sequence([
+            Animated.delay(item.delay),
+            Animated.timing(confettiAnims[i], {
+              toValue: 1,
+              duration: 1500,
+              useNativeDriver: true,
+            }),
+          ])
+        ),
       ]).start();
     }
   }, [visible]);
@@ -71,11 +95,38 @@ function UnlockModal({ visible, animal, onClose }: UnlockModalProps) {
       <Animated.View style={[styles.overlay, { opacity: opacityAnim }]}>
         {/* 彩色纸屑效果 */}
         <View style={styles.confettiContainer} pointerEvents="none">
-          <Animated.Text style={[styles.confetti, { top: confettiAnim.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }) }]}>🎊</Animated.Text>
-          <Animated.Text style={[styles.confetti, { top: confettiAnim.interpolate({ inputRange: [0, 1], outputRange: ['5%', '95%'] }), left: '20%' }]}>✨</Animated.Text>
-          <Animated.Text style={[styles.confetti, { top: confettiAnim.interpolate({ inputRange: [0, 1], outputRange: ['10%', '90%'] }), left: '40%' }]}>🎉</Animated.Text>
-          <Animated.Text style={[styles.confetti, { top: confettiAnim.interpolate({ inputRange: [0, 1], outputRange: ['3%', '97%'] }), left: '60%' }]}>⭐</Animated.Text>
-          <Animated.Text style={[styles.confetti, { top: confettiAnim.interpolate({ inputRange: [0, 1], outputRange: ['8%', '92%'] }), left: '80%' }]}>🌟</Animated.Text>
+          {CONFETTI.map((item, i) => (
+            <Animated.Text
+              key={i}
+              style={[
+                styles.confetti,
+                {
+                  left: item.left,
+                  fontSize: item.size,
+                  opacity: confettiAnims[i].interpolate({
+                    inputRange: [0, 0.15, 0.8, 1],
+                    outputRange: [0, 1, 1, 0],
+                  }),
+                  transform: [
+                    {
+                      translateY: confettiAnims[i].interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [-40, screenHeight],
+                      }),
+                    },
+                    {
+                      rotate: confettiAnims[i].interpolate({
+                        inputRange: [0, 1],
+                        outputRange: ['0deg', '240deg'],
+                      }),
+                    },
+                  ],
+                },
+              ]}
+            >
+              {item.emoji}
+            </Animated.Text>
+          ))}
         </View>
 
         <Animated.View
@@ -85,10 +136,10 @@ function UnlockModal({ visible, animal, onClose }: UnlockModalProps) {
             { transform: [{ scale: scaleAnim }, { rotate }] },
           ]}
         >
-          <Text style={styles.congratsText}>🎉 新朋友来啦！</Text>
+          <Text style={styles.congratsText}>新朋友来啦！</Text>
 
           <View style={[styles.animalBadge, { backgroundColor: animal.color + '25' }]}>
-            <Text style={styles.animalEmoji}>{animal.emoji}</Text>
+            <VisualIcon spec={getAnimalVisual(animal)} size={68} color={animal.color} />
           </View>
 
           <Text style={[styles.animalName, { color: animal.color }]}>{animal.name}</Text>
@@ -100,8 +151,10 @@ function UnlockModal({ visible, animal, onClose }: UnlockModalProps) {
           <TouchableOpacity
             style={[styles.closeBtn, { backgroundColor: animal.color }]}
             onPress={onClose}
+            accessibilityRole="button"
+            accessibilityLabel={`收下新朋友 ${animal.name}`}
           >
-            <Text style={styles.closeBtnText}>太棒啦！继续探索 🌊</Text>
+            <Text style={styles.closeBtnText}>太棒啦！继续探索</Text>
           </TouchableOpacity>
         </Animated.View>
       </Animated.View>
@@ -129,8 +182,7 @@ const styles = StyleSheet.create({
   },
   confetti: {
     position: 'absolute',
-    fontSize: 28,
-    left: '10%',
+    top: 0,
   },
   container: {
     backgroundColor: 'rgba(20,15,50,0.97)',
@@ -157,7 +209,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: SPACING.md,
   },
-  animalEmoji: { fontSize: 72 },
   animalName: {
     fontSize: FONTS.heading,
     fontWeight: '800',

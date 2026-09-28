@@ -4,48 +4,35 @@ import {
   Text,
   StyleSheet,
   ScrollView,
-  FlatList,
   TouchableOpacity,
-  Alert,
   Animated,
   RefreshControl,
-  Dimensions,
+  useWindowDimensions,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import { Ionicons } from '@expo/vector-icons';
 import { useModeStore } from '../../src/store/modeStore';
 import { useChildStore } from '../../src/store/childStore';
 import { useAuthStore } from '../../src/store/authStore';
 import { getActiveRewardsForChild, redeemReward, getRedemptionHistory } from '../../src/services/rewardService';
 import { getChild } from '../../src/services/childService';
 import { COLORS, FONTS, SPACING, RADIUS, CHILD_NIGHT_GRADIENT, SCORE_GRADIENT } from '../../src/constants/theme';
+import { APP_ICONS, POINTS_MARK, resolveRewardVisual } from '../../src/constants/icons';
+import { notify, notifyError, confirmAction } from '../../src/utils/dialog';
 import { Database } from '../../src/services/supabase';
 import StarField from '../../src/components/common/StarField';
+import VisualIcon from '../../src/components/common/VisualIcon';
 
 type Reward = Database['rewards'];
 type Redemption = Database['reward_redemptions'];
 
-const { width } = Dimensions.get('window');
-const CARD_WIDTH = (width - SPACING.md * 2 - SPACING.sm) / 2;
-
-const REWARD_ICONS: Record<string, string> = {
-  '动画片': '📺', '电视': '📺', '冰淇淋': '🍦', '雪糕': '🍦',
-  '玩具': '🧸', '公园': '🎡', '游乐场': '🎠', '零食': '🍪',
-  '饼干': '🍪', '故事': '📚', '书': '📚', '贴纸': '⭐',
-  '游戏': '🎮', '蛋糕': '🎂', '电影': '🎬', '游泳': '🏊',
-  '画画': '🎨', '积木': '🧱',
-};
-
-function getRewardIcon(name: string): string {
-  for (const key of Object.keys(REWARD_ICONS)) {
-    if (name.includes(key)) return REWARD_ICONS[key];
-  }
-  return '🎁';
-}
-
-const STATUS_INFO: Record<string, { text: string; emoji: string; color: string }> = {
-  pending: { text: '等待确认', emoji: '⏳', color: COLORS.warning },
-  confirmed: { text: '已兑换', emoji: '🎉', color: COLORS.success },
-  cancelled: { text: '已取消', emoji: '😢', color: COLORS.danger },
+const STATUS_INFO: Record<
+  string,
+  { text: string; ion: keyof typeof APP_ICONS; color: string }
+> = {
+  pending: { text: '等爸爸妈妈同意', ion: 'hourglass', color: COLORS.warning },
+  confirmed: { text: '已兑换', ion: 'check', color: COLORS.success },
+  cancelled: { text: '没换成功，星星已退回', ion: 'close', color: COLORS.danger },
 };
 
 // 网格卡片图标背景色
@@ -63,6 +50,11 @@ export default function ChildShopScreen() {
   const [currentPoints, setCurrentPoints] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [redeeming, setRedeeming] = useState<string | null>(null);
+
+  // 用 useWindowDimensions 而不是模块级的 Dimensions.get，
+  // 保证 Web 端窗口变化 / 折叠屏展开后网格宽度会重新计算
+  const { width } = useWindowDimensions();
+  const cardWidth = (width - SPACING.md * 2 - SPACING.sm) / 2;
 
   const starSpin = useRef(new Animated.Value(0)).current;
 
@@ -104,82 +96,104 @@ export default function ChildShopScreen() {
     setRefreshing(false);
   }
 
+  // 已提交待确认的礼物：卡片原地切换成「等爸爸妈妈同意」，无需额外弹窗提示
+  const pendingRewardIds = new Set(
+    history
+      .filter((h) => h.status === 'pending' && h.reward_id)
+      .map((h) => h.reward_id as string)
+  );
+
   async function handleRedeem(reward: Reward) {
     if (!selectedChild) return;
     if (currentPoints < reward.points_cost) {
-      Alert.alert('星星不够哦 😢', `还需要 ${reward.points_cost - currentPoints} 颗星星，继续加油做任务吧！`);
+      notify('星星不够哦', `还需要 ${reward.points_cost - currentPoints} 颗星星，继续加油做任务吧！`);
       return;
     }
-    Alert.alert(
-      `要换 ${reward.name} 吗？`,
-      `需要 ⭐ ${reward.points_cost} 颗星星\n申请后等爸爸妈妈确认就可以了！`,
-      [
-        { text: '再想想', style: 'cancel' },
-        {
-          text: '我要换！',
-          onPress: async () => {
-            setRedeeming(reward.id);
-            try {
-              await redeemReward(reward.id, selectedChild.id, reward.name, reward.points_cost);
-              Alert.alert('申请成功 🎉', '已经告诉爸爸妈妈啦，等他们同意就可以得到礼物！');
-              await loadData();
-            } catch (e: any) {
-              Alert.alert('申请失败', e.message);
-            } finally {
-              setRedeeming(null);
-            }
-          },
-        },
-      ]
-    );
+    confirmAction({
+      title: `要换 ${reward.name} 吗？`,
+      message: `需要 ${POINTS_MARK} ${reward.points_cost} 颗星星，会先帮你保管。\n爸爸妈妈同意后就能拿到礼物，没同意就还给你。`,
+      confirmText: '我要换！',
+      onConfirm: async () => {
+        setRedeeming(reward.id);
+        try {
+          // 申请即预扣星星（服务端原子执行），被拒绝时自动退还
+          const result = await redeemReward(reward.id, selectedChild.id);
+          await loadData();
+          // 免确认礼物在申请时就已成交，这里给一次明确的庆祝反馈；
+          // 需要家长确认的礼物则由卡片原地变成「等爸爸妈妈同意」，不再弹窗打断
+          if (result.status === 'confirmed') {
+            notify('换到啦！', `${result.rewardName} 已经兑换成功，去找爸爸妈妈领取吧。`);
+          }
+        } catch (e: any) {
+          notifyError(e.message, '申请失败');
+        } finally {
+          setRedeeming(null);
+        }
+      },
+    });
   }
 
   const renderRewardCard = ({ item, index }: { item: Reward; index: number }) => {
+    const submitted = pendingRewardIds.has(item.id);
     const canAfford = currentPoints >= item.points_cost;
-    const icon = getRewardIcon(item.name);
+    const busy = redeeming === item.id;
     const iconBg = ICON_BG_COLORS[index % ICON_BG_COLORS.length];
     const progress = Math.min(100, Math.round((currentPoints / item.points_cost) * 100));
 
     return (
       <TouchableOpacity
-        style={styles.gridCard}
+        style={[styles.gridCard, { width: cardWidth }, submitted && styles.gridCardSubmitted]}
         onPress={() => handleRedeem(item)}
         activeOpacity={0.8}
-        disabled={redeeming === item.id}
+        disabled={!canAfford || submitted || busy}
+        accessibilityRole="button"
+        accessibilityLabel={
+          submitted
+            ? `${item.name}，已提交等待家长确认`
+            : canAfford
+              ? `兑换 ${item.name}，需要 ${item.points_cost} 颗星星`
+              : `${item.name}，还差 ${item.points_cost - currentPoints} 颗星星`
+        }
       >
         {/* 圆形图标区 */}
         <View style={[styles.gridIconWrap, { backgroundColor: iconBg }]}>
-          <Text style={styles.gridIcon}>{icon}</Text>
+          <VisualIcon
+            spec={resolveRewardVisual(item.name, item.icon)}
+            size={36}
+            color={COLORS.primary}
+          />
         </View>
 
         {/* 礼物名 */}
         <Text style={styles.gridName} numberOfLines={2}>{item.name}</Text>
 
         {/* 积分 */}
-        <Text style={[styles.gridCost, canAfford ? styles.costAfford : styles.costCant]}>
-          ⭐ {item.points_cost}
+        <Text style={[styles.gridCost, canAfford || submitted ? styles.costAfford : styles.costCant]}>
+          {POINTS_MARK} {item.points_cost}
         </Text>
 
         {/* 进度条 */}
         <View style={styles.gridProgressBg}>
           <LinearGradient
-            colors={canAfford ? ['#6EE7B7', '#34D399'] : ['#7C5CFC', '#F0ABFC']}
+            colors={submitted || canAfford ? ['#6EE7B7', '#34D399'] : ['#7C5CFC', '#F0ABFC']}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 0 }}
             style={[styles.gridProgressFill, { width: `${progress}%` as any }]}
           />
         </View>
 
-        {/* 兑换按钮 */}
-        <TouchableOpacity
-          style={[styles.gridRedeemBtn, canAfford ? styles.redeemActive : styles.redeemDisabled]}
-          onPress={() => handleRedeem(item)}
-          disabled={redeeming === item.id}
-        >
-          <Text style={[styles.gridRedeemText, !canAfford && styles.redeemTextDisabled]}>
-            {redeeming === item.id ? '...' : canAfford ? '立即兑换 ✨' : `还差 ${item.points_cost - currentPoints}`}
-          </Text>
-        </TouchableOpacity>
+        {/* 兑换按钮（非交互元素，点击交给整张卡片处理） */}
+        {submitted ? (
+          <View style={[styles.gridRedeemBtn, styles.redeemSubmitted]}>
+            <Text style={styles.redeemSubmittedText}>等爸爸妈妈同意 ⏳</Text>
+          </View>
+        ) : (
+          <View style={[styles.gridRedeemBtn, canAfford ? styles.redeemActive : styles.redeemDisabled]}>
+            <Text style={[styles.gridRedeemText, !canAfford && styles.redeemTextDisabled]}>
+              {busy ? '提交中...' : canAfford ? '立即兑换 ✨' : `还差 ${item.points_cost - currentPoints}`}
+            </Text>
+          </View>
+        )}
       </TouchableOpacity>
     );
   };
@@ -204,8 +218,11 @@ export default function ChildShopScreen() {
           style={styles.pointsCard}
         >
           <View style={styles.pointsRow}>
-            <Animated.Text style={[styles.bigStar, { transform: [{ rotate: starRotation }] }]}>
-              ⭐
+            <Animated.Text
+              style={[styles.bigStar, { transform: [{ rotate: starRotation }] }]}
+              allowFontScaling={false}
+            >
+              {POINTS_MARK}
             </Animated.Text>
             <View>
               <Text style={styles.pointsValue}>{currentPoints}</Text>
@@ -223,14 +240,24 @@ export default function ChildShopScreen() {
 
         {/* 礼物标题 */}
         <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>💫 星愿池</Text>
+          <Text style={styles.sectionTitle}>星愿池</Text>
           <Text style={styles.sectionCount}>{rewards.length} 个心愿</Text>
         </View>
+
+        {/* 待确认提示条 */}
+        {pendingRewardIds.size > 0 && (
+          <View style={styles.noticeBar}>
+            <Ionicons name={APP_ICONS.hourglass} size={16} color={COLORS.accent} />
+            <Text style={styles.noticeText}>
+              已提交 {pendingRewardIds.size} 个心愿，等爸爸妈妈同意就好啦
+            </Text>
+          </View>
+        )}
 
         {/* 礼物网格 */}
         {rewards.length === 0 ? (
           <View style={styles.emptyCard}>
-            <Text style={styles.emptyEmoji}>💫</Text>
+            <Ionicons name={APP_ICONS.tabWish} size={44} color={COLORS.primaryLight} />
             <Text style={styles.emptyTitle}>还没有心愿呢</Text>
             <Text style={styles.emptyDesc}>让爸爸妈妈帮你添加一些想要的礼物吧！</Text>
           </View>
@@ -243,20 +270,27 @@ export default function ChildShopScreen() {
         {/* 兑换历史 */}
         {history.length > 0 && (
           <View style={styles.historySection}>
-            <Text style={styles.sectionTitle}>📋 兑换记录</Text>
+            <Text style={styles.sectionTitle}>兑换记录</Text>
             {history.slice(0, 10).map((item) => {
-              const status = STATUS_INFO[item.status] ?? { text: item.status, emoji: '📌', color: COLORS.textMuted };
+              const status =
+                STATUS_INFO[item.status] ?? {
+                  text: item.status,
+                  ion: 'info' as const,
+                  color: COLORS.textMuted,
+                };
               return (
                 <View key={item.id} style={styles.historyCard}>
                   <View style={styles.historyLeft}>
-                    <Text style={styles.historyEmoji}>{status.emoji}</Text>
+                    <Ionicons name={APP_ICONS[status.ion]} size={22} color={status.color} />
                     <View>
                       <Text style={styles.historyName}>{item.reward_name}</Text>
                       <Text style={[styles.historyStatus, { color: status.color }]}>{status.text}</Text>
                     </View>
                   </View>
                   <View style={styles.historyRight}>
-                    <Text style={styles.historyCost}>⭐ {item.points_spent}</Text>
+                    <Text style={styles.historyCost}>
+                      {POINTS_MARK} {item.points_spent}
+                    </Text>
                     <Text style={styles.historyDate}>{item.redeemed_at.slice(5, 10)}</Text>
                   </View>
                 </View>
@@ -286,7 +320,8 @@ const styles = StyleSheet.create({
     elevation: 8,
   },
   pointsRow: { flexDirection: 'row', alignItems: 'center', marginBottom: SPACING.sm },
-  bigStar: { fontSize: 48, marginRight: SPACING.md },
+  // 货币符号用文字星形 ★（可着色、全平台一致）
+  bigStar: { fontSize: 48, color: COLORS.accent, marginRight: SPACING.md },
   pointsValue: { fontSize: FONTS.display, fontWeight: '800', color: '#FFFFFF' },
   pointsLabel: { fontSize: FONTS.regular, color: 'rgba(255,255,255,0.9)', fontWeight: '600' },
   pointsBubble: {
@@ -314,23 +349,26 @@ const styles = StyleSheet.create({
   },
 
   // 空状态
-  emptyCard: { alignItems: 'center', paddingVertical: SPACING.xxl },
-  emptyEmoji: { fontSize: 60, marginBottom: SPACING.sm },
+  emptyCard: { alignItems: 'center', paddingVertical: SPACING.xxl, gap: SPACING.sm },
   emptyTitle: { fontSize: FONTS.large, fontWeight: '700', color: '#FFFFFF' },
   emptyDesc: { fontSize: FONTS.small, color: 'rgba(255,255,255,0.6)', marginTop: 4 },
 
   // 2列网格
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.sm },
 
-  // 网格卡片
+  // 网格卡片（宽度由 useWindowDimensions 计算后内联传入）
   gridCard: {
-    width: CARD_WIDTH,
     backgroundColor: 'rgba(255,255,255,0.1)',
     borderRadius: RADIUS.xl,
     padding: SPACING.md,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.15)',
     alignItems: 'center',
+  },
+  // 已提交待确认：整卡降饱和，与可兑换状态明确区分
+  gridCardSubmitted: {
+    opacity: 0.7,
+    borderColor: 'rgba(255,217,61,0.4)',
   },
   gridIconWrap: {
     width: 72,
@@ -378,6 +416,28 @@ const styles = StyleSheet.create({
   },
   gridRedeemText: { fontSize: FONTS.small, fontWeight: '800', color: '#FFFFFF' },
   redeemTextDisabled: { color: 'rgba(255,255,255,0.4)' },
+  // 已提交待确认态
+  redeemSubmitted: {
+    backgroundColor: 'rgba(255,217,61,0.22)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,217,61,0.5)',
+  },
+  redeemSubmittedText: { fontSize: FONTS.small, fontWeight: '800', color: COLORS.accent },
+
+  // 待确认提示条
+  noticeBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.xs,
+    backgroundColor: 'rgba(255,217,61,0.15)',
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    borderColor: 'rgba(255,217,61,0.35)',
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.sm,
+    marginBottom: SPACING.md,
+  },
+  noticeText: { fontSize: FONTS.small, color: COLORS.accent, fontWeight: '600' },
 
   // 兑换历史
   historySection: { marginTop: SPACING.lg },

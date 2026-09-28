@@ -33,6 +33,19 @@ yarn-error.*
 # local env files
 .env
 .env*.local
+# 本地保存的 Supabase Personal Access Token（仅用于跑数据库迁移，绝不提交）
+.env.deploy
+
+# 本地 dev server 日志
+.metro.log
+
+# 本地 AI/IDE 工具目录
+.qoder/
+.codebuddy/
+
+# 本地校验构建产物用的临时文件
+/apk-check.apk
+/bundle.hbc
 
 # typescript
 *.tsbuildinfo

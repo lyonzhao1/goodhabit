@@ -1,6 +1,8 @@
 // 20种海洋动物解锁等级表
 // total_points（历史累计积分）达到 unlockPoints 时解锁对应动物
 
+import type { IconSpec, IoniconName } from './icons';
+
 export interface OceanAnimal {
   id: number;
   name: string;
@@ -8,6 +10,38 @@ export interface OceanAnimal {
   unlockPoints: number;
   description: string;  // 趣味小知识（解锁后展示）
   color: string;        // 已解锁时卡片背景色
+}
+
+// 新版 emoji（Emoji 15.0 / 2022）在旧系统上是方框，这里给出矢量兜底。
+// 属于展示层关注点，故独立于数据表维护。
+const LEGACY_ION: Record<number, IoniconName> = {
+  4: 'water',   // 水母 🪼（iOS 16.4+ / Android 13+）
+  14: 'flower', // 珊瑚 🪸（iOS 16.4+ / Android 13+）
+  15: 'paw',    // 海獭 🦦
+  16: 'paw',    // 海狮 🦭（iOS 14.5+ / Android 12+）
+  20: 'person', // 美人鱼 🧜
+};
+
+/**
+ * 是否使用矢量图标替代 emoji 展示收集物。
+ *
+ * 背景：🪼(U+1FABC 水母) / 🪸(珊瑚) 需要 iOS 16.4+ / Android 13+，
+ * 🦭(海狮) / 🦦(海獭) 也需要较新系统，在旧设备上会显示为方框。
+ * 这些字形无法在运行时可靠检测，因此保留一个开关：
+ * 若目标用户里有较多老设备，把这里改成 true 即可整体降级为矢量图标。
+ *
+ * 注意：无论开关如何，动物卡片始终同时展示中文名与解锁所需星星数，
+ * 信息本身不依赖字形能否渲染。
+ */
+export const USE_LEGACY_EMOJI = false;
+
+/** 获取收集物的展示图标（emoji 优先，必要时降级为矢量图标） */
+export function getAnimalVisual(animal: OceanAnimal): IconSpec {
+  const ion = LEGACY_ION[animal.id];
+  if (USE_LEGACY_EMOJI && ion) {
+    return { ion };
+  }
+  return { emoji: animal.emoji };
 }
 
 export const OCEAN_ANIMALS: OceanAnimal[] = [

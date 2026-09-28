@@ -5,21 +5,21 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  Alert,
   RefreshControl,
 } from 'react-native';
 import { router } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuthStore } from '../../src/store/authStore';
 import { useChildStore } from '../../src/store/childStore';
 import { useModeStore } from '../../src/store/modeStore';
+import { usePendingStore } from '../../src/store/pendingStore';
 import { getChildren } from '../../src/services/childService';
-import { hasPinCode } from '../../src/services/authService';
 import { Avatar } from '../../src/components/common/Avatar';
-import { Button } from '../../src/components/common/Button';
+import { APP_ICONS, POINTS_MARK } from '../../src/constants/icons';
+import { notifyError, confirmAction } from '../../src/utils/dialog';
 import { COLORS, FONTS, SPACING, RADIUS } from '../../src/constants/theme';
 import { Database } from '../../src/services/supabase';
-import PinModal from '../../src/components/parent/PinModal';
 
 type Child = Database['children'];
 
@@ -27,9 +27,8 @@ export default function ParentHomeScreen() {
   const { user, signOut } = useAuthStore();
   const { children, setChildren, setLoading } = useChildStore();
   const { switchToChildMode } = useModeStore();
+  const refreshPending = usePendingStore((s) => s.refresh);
   const [refreshing, setRefreshing] = useState(false);
-  const [pinModalVisible, setPinModalVisible] = useState(false);
-  const [selectedChildForSwitch, setSelectedChildForSwitch] = useState<Child | null>(null);
 
   async function loadChildren() {
     if (!user) return;
@@ -37,8 +36,10 @@ export default function ParentHomeScreen() {
     try {
       const data = await getChildren(user.id);
       setChildren(data);
+      // 顺带刷新待确认兑换数量，让孩子提交的申请在角标上可见
+      refreshPending(user.id);
     } catch (e: any) {
-      Alert.alert('加载失败', e.message);
+      notifyError(e.message, '加载失败');
     } finally {
       setLoading(false);
     }
@@ -52,31 +53,10 @@ export default function ParentHomeScreen() {
     setRefreshing(false);
   }
 
-  async function handleSwitchToChild(child: Child) {
-    if (!user) return;
-    const hasPin = await hasPinCode(user.id);
-    if (!hasPin) {
-      Alert.alert(
-        '需要设置 PIN 码',
-        '切换到儿童模式前，请先在「其它设置」中设置 PIN 码，防止孩子随意退出',
-        [
-          { text: '去设置', onPress: () => router.push('/(parent)/settings') },
-          { text: '取消', style: 'cancel' },
-        ]
-      );
-      return;
-    }
-    setSelectedChildForSwitch(child);
-    setPinModalVisible(true);
-  }
-
-  function handlePinSuccess() {
-    if (selectedChildForSwitch) {
-      switchToChildMode(selectedChildForSwitch);
-      setPinModalVisible(false);
-      setSelectedChildForSwitch(null);
-      router.replace('/(child)/');
-    }
+  // 进入 / 退出儿童模式均无需 PIN（家长已登录）；退出仅保留一次轻量确认，见 (child)/_layout.tsx
+  function handleSwitchToChild(child: Child) {
+    switchToChildMode(child);
+    router.replace('/(child)');
   }
 
   return (
@@ -90,14 +70,26 @@ export default function ParentHomeScreen() {
           <View style={styles.headerContent}>
             <View style={styles.headerTop}>
               <View>
-                <Text style={styles.greeting}>👋 你好，家长</Text>
+                <Text style={styles.greeting}>你好，家长</Text>
                 <Text style={styles.subtitle}>{user?.email}</Text>
               </View>
-              <TouchableOpacity onPress={() => Alert.alert('退出登录', '确定要退出吗？', [
-                { text: '取消', style: 'cancel' },
-                { text: '退出', style: 'destructive', onPress: signOut },
-              ])}>
+              <TouchableOpacity
+                onPress={() =>
+                  confirmAction({
+                    title: '退出登录',
+                    message: '确定要退出吗？',
+                    confirmText: '退出',
+                    destructive: true,
+                    onConfirm: () => {
+                      signOut();
+                    },
+                  })
+                }
+                accessibilityRole="button"
+                accessibilityLabel="退出登录"
+              >
                 <View style={styles.logoutChip}>
+                  <Ionicons name={APP_ICONS.logout} size={14} color={COLORS.white} />
                   <Text style={styles.logoutText}>退出</Text>
                 </View>
               </TouchableOpacity>
@@ -106,7 +98,9 @@ export default function ParentHomeScreen() {
             {/* 快速切换到儿童模式 */}
             {children.length > 0 && (
               <View style={styles.switchSection}>
-                <Text style={styles.switchLabel}>🌊 点击头像进入儿童模式</Text>
+                <Text style={styles.switchLabel}>
+                  点击头像进入儿童模式
+                </Text>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.childRow}>
                   {children.map((child) => (
                     <TouchableOpacity
@@ -131,25 +125,30 @@ export default function ParentHomeScreen() {
         {/* 孩子列表 */}
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>👨‍👧‍👦 我的宝贝</Text>
+            <Text style={styles.sectionTitle}>我的宝贝</Text>
             <TouchableOpacity
               style={styles.addButton}
               onPress={() => router.push('/(parent)/child/add')}
+              accessibilityRole="button"
+              accessibilityLabel="添加小朋友"
             >
-              <Text style={styles.addButtonText}>+ 添加</Text>
+              <Ionicons name={APP_ICONS.add} size={16} color={COLORS.white} />
+              <Text style={styles.addButtonText}>添加</Text>
             </TouchableOpacity>
           </View>
 
           {children.length === 0 ? (
             <View style={styles.emptyCard}>
-              <Text style={styles.emptyEmoji}>🐣</Text>
+              <View style={styles.emptyIconWrap}>
+                <Ionicons name={APP_ICONS.tabChildren} size={32} color={COLORS.primary} />
+              </View>
               <Text style={styles.emptyTitle}>还没有添加小朋友</Text>
-              <Text style={styles.emptyDesc}>点击右上角「+ 添加」开始吧</Text>
+              <Text style={styles.emptyDesc}>点击右上角「添加」开始吧</Text>
               <TouchableOpacity
                 style={styles.emptyAddBtn}
                 onPress={() => router.push('/(parent)/child/add')}
               >
-                <Text style={styles.emptyAddBtnText}>添加小朋友 🎉</Text>
+                <Text style={styles.emptyAddBtnText}>添加小朋友</Text>
               </TouchableOpacity>
             </View>
           ) : (
@@ -166,7 +165,9 @@ export default function ParentHomeScreen() {
                       <Text style={styles.childName}>{child.name}</Text>
                       <View style={styles.pointsRow}>
                         <View style={styles.pointsChip}>
-                          <Text style={styles.pointsChipText}>⭐ {child.current_points} 可用</Text>
+                          <Text style={styles.pointsChipText}>
+                            {POINTS_MARK} {child.current_points} 可用
+                          </Text>
                         </View>
                       </View>
                       <Text style={styles.childTotalPoints}>
@@ -175,7 +176,7 @@ export default function ParentHomeScreen() {
                     </View>
                   </View>
                   <View style={styles.arrowWrap}>
-                    <Text style={styles.arrow}>›</Text>
+                    <Ionicons name={APP_ICONS.forward} size={18} color={COLORS.textMuted} />
                   </View>
                 </View>
               </TouchableOpacity>
@@ -183,18 +184,6 @@ export default function ParentHomeScreen() {
           )}
         </View>
       </ScrollView>
-
-      {/* PIN 验证弹窗 */}
-      {user && (
-        <PinModal
-          visible={pinModalVisible}
-          userId={user.id}
-          title={`验证 PIN 码`}
-          subtitle={`切换到 ${selectedChildForSwitch?.name ?? ''} 的儿童模式`}
-          onSuccess={handlePinSuccess}
-          onCancel={() => { setPinModalVisible(false); setSelectedChildForSwitch(null); }}
-        />
-      )}
     </SafeAreaView>
   );
 }
@@ -221,6 +210,9 @@ const styles = StyleSheet.create({
   greeting: { fontSize: FONTS.title, fontWeight: '800', color: COLORS.white },
   subtitle: { fontSize: FONTS.small, color: 'rgba(255,255,255,0.7)', marginTop: 2 },
   logoutChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
     backgroundColor: 'rgba(255,255,255,0.2)',
     paddingHorizontal: SPACING.md,
     paddingVertical: 6,
@@ -244,6 +236,9 @@ const styles = StyleSheet.create({
   sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: SPACING.md },
   sectionTitle: { fontSize: FONTS.large, fontWeight: '800', color: COLORS.textPrimary },
   addButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
     backgroundColor: COLORS.primary,
     paddingHorizontal: SPACING.md,
     paddingVertical: 8,
@@ -263,7 +258,15 @@ const styles = StyleSheet.create({
     shadowRadius: 12,
     elevation: 4,
   },
-  emptyEmoji: { fontSize: 60, marginBottom: SPACING.sm },
+  emptyIconWrap: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: COLORS.primary + '14',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: SPACING.sm,
+  },
   emptyTitle: { fontSize: FONTS.large, fontWeight: '700', color: COLORS.textPrimary },
   emptyDesc: { fontSize: FONTS.small, color: COLORS.textSecondary, marginTop: 4 },
   emptyAddBtn: {

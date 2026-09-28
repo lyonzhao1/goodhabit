@@ -6,16 +6,18 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   Animated,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import { Ionicons } from '@expo/vector-icons';
 import { router, Link } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { signUp } from '../../src/services/authService';
 import { Button } from '../../src/components/common/Button';
+import { notify } from '../../src/utils/dialog';
+import { APP_ICONS } from '../../src/constants/icons';
 import { COLORS, FONTS, RADIUS, SPACING, AUTH_GRADIENT } from '../../src/constants/theme';
 
 const FLOATING_STARS = ['✨', '⭐', '🌙', '💫', '🌟', '✨'];
@@ -51,28 +53,26 @@ export default function RegisterScreen() {
 
   async function handleRegister() {
     if (!email.trim() || !password.trim()) {
-      Alert.alert('提示', '请填写邮箱和密码');
+      notify('提示', '请填写邮箱和密码');
       return;
     }
     if (password.length < 6) {
-      Alert.alert('提示', '密码长度至少6位');
+      notify('提示', '密码长度至少6位');
       return;
     }
     if (password !== confirmPassword) {
-      Alert.alert('提示', '两次输入的密码不一致');
+      notify('提示', '两次输入的密码不一致');
       return;
     }
 
     setLoading(true);
     try {
       await signUp(email.trim(), password);
-      Alert.alert(
-        '注册成功 🎉',
-        '欢迎加入好习惯！快去登录开始摘星之旅吧！',
-        [{ text: '去登录', onPress: () => router.replace('/(auth)/login') }]
+      notify('注册成功', '欢迎加入好习惯！快去登录开始摘星之旅吧！', () =>
+        router.replace('/(auth)/login')
       );
     } catch (e: any) {
-      Alert.alert('注册失败', e.message || '请稍后再试');
+      notify('注册失败', e.message || '请稍后再试');
     } finally {
       setLoading(false);
     }
@@ -101,7 +101,7 @@ export default function RegisterScreen() {
             {/* Logo */}
             <View style={styles.header}>
               <View style={styles.logoCircle}>
-                <Text style={styles.logo}>🌟</Text>
+                <Ionicons name={APP_ICONS.points} size={42} color={COLORS.accent} />
               </View>
               <Text style={styles.appName}>好习惯</Text>
               <Text style={styles.tagline}>创建账号，开启摘星之旅</Text>
@@ -109,10 +109,13 @@ export default function RegisterScreen() {
 
             {/* 表单 */}
             <View style={styles.form}>
-              <Text style={styles.title}>加入好习惯 ⭐</Text>
+              <Text style={styles.title}>加入好习惯</Text>
 
               <View style={styles.field}>
-                <Text style={styles.label}>📧 邮箱</Text>
+                <View style={styles.labelRow}>
+                  <Ionicons name="mail-outline" size={14} color={COLORS.nightSkyMid} />
+                  <Text style={styles.label}>邮箱</Text>
+                </View>
                 <TextInput
                   style={styles.input}
                   value={email}
@@ -126,7 +129,10 @@ export default function RegisterScreen() {
               </View>
 
               <View style={styles.field}>
-                <Text style={styles.label}>🔒 密码（至少6位）</Text>
+                <View style={styles.labelRow}>
+                  <Ionicons name="lock-closed-outline" size={14} color={COLORS.nightSkyMid} />
+                  <Text style={styles.label}>密码（至少6位）</Text>
+                </View>
                 <TextInput
                   style={styles.input}
                   value={password}
@@ -138,7 +144,10 @@ export default function RegisterScreen() {
               </View>
 
               <View style={styles.field}>
-                <Text style={styles.label}>🔒 确认密码</Text>
+                <View style={styles.labelRow}>
+                  <Ionicons name="lock-closed-outline" size={14} color={COLORS.nightSkyMid} />
+                  <Text style={styles.label}>确认密码</Text>
+                </View>
                 <TextInput
                   style={styles.input}
                   value={confirmPassword}
@@ -246,11 +255,16 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   field: { marginBottom: SPACING.md },
+  labelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginBottom: SPACING.xs,
+  },
   label: {
     fontSize: FONTS.small,
     fontWeight: '700',
     color: COLORS.nightSkyMid,
-    marginBottom: SPACING.xs,
   },
   input: {
     borderWidth: 2,

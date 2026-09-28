@@ -6,17 +6,20 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   Animated,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import { Ionicons } from '@expo/vector-icons';
 import { router, Link } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { signIn } from '../../src/services/authService';
 import { useAuthStore } from '../../src/store/authStore';
+import { useModeStore } from '../../src/store/modeStore';
 import { Button } from '../../src/components/common/Button';
+import { notify } from '../../src/utils/dialog';
+import { APP_ICONS } from '../../src/constants/icons';
 import { COLORS, FONTS, RADIUS, SPACING, AUTH_GRADIENT } from '../../src/constants/theme';
 
 // 漂浮的星星月亮
@@ -50,6 +53,7 @@ export default function LoginScreen() {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const { setSession } = useAuthStore();
+  const { setMode } = useModeStore();
 
   // 星星闪烁装饰动画
   const twinkle = useRef(new Animated.Value(0)).current;
@@ -65,24 +69,29 @@ export default function LoginScreen() {
 
   async function handleLogin() {
     if (!email.trim() || !password.trim()) {
-      Alert.alert('提示', '请填写邮箱和密码');
+      notify('提示', '请填写邮箱和密码');
       return;
     }
     setLoading(true);
     try {
       const data = await signIn(email.trim(), password);
       if (!data.session) {
-        Alert.alert('需要验证邮箱', '请先去邮箱点击验证链接，或在 Supabase 控制台关闭邮箱验证');
+        notify('需要验证邮箱', '请先去邮箱点击验证链接，或在 Supabase 控制台关闭邮箱验证');
         return;
       }
       setSession(data.session);
-      router.replace('/(parent)/');
+      // 登录成功一律回到家长模式（儿童模式可能是上次持久化残留的）
+      setMode('parent');
+      router.replace('/(parent)');
     } catch (e: any) {
       let msg = e.message || '请检查邮箱和密码';
       if (msg.includes('Invalid login credentials')) msg = '邮箱或密码错误';
       if (msg.includes('Email not confirmed')) msg = '邮箱未验证，请在 Supabase 控制台关闭邮箱验证后重试';
       if (msg.includes('Too many requests')) msg = '操作太频繁，请稍后再试';
-      Alert.alert('登录失败', msg);
+      if (msg.includes('fetch failed') || msg.includes('Failed to fetch') || msg.includes('NetworkError') || msg.includes('UnknownHostException') || msg.includes('Network request failed')) {
+        msg = '网络连接失败，无法连接服务器。请检查：\n1. 手机网络是否正常\n2. Supabase 项目是否在线（免费项目1周不活跃会暂停）';
+      }
+      notify('登录失败', msg);
     } finally {
       setLoading(false);
     }
@@ -112,11 +121,11 @@ export default function LoginScreen() {
             {/* Logo 区 */}
             <View style={styles.header}>
               <View style={styles.logoCircle}>
-                <Text style={styles.logo}>⭐</Text>
+                <Ionicons name={APP_ICONS.points} size={48} color={COLORS.accent} />
               </View>
               <Text style={styles.appName}>好习惯</Text>
               <Animated.Text style={[styles.tagline, { opacity: twinkleOpacity }]}>
-                每天摘一颗星，养成好习惯 ✨
+                每天摘一颗星，养成好习惯
               </Animated.Text>
             </View>
 
@@ -130,7 +139,10 @@ export default function LoginScreen() {
               <Text style={styles.title}>欢迎回来 👋</Text>
 
               <View style={styles.field}>
-                <Text style={styles.label}>📧 邮箱</Text>
+                <View style={styles.labelRow}>
+                  <Ionicons name="mail-outline" size={14} color={COLORS.nightSkyMid} />
+                  <Text style={styles.label}>邮箱</Text>
+                </View>
                 <TextInput
                   style={styles.input}
                   value={email}
@@ -144,7 +156,10 @@ export default function LoginScreen() {
               </View>
 
               <View style={styles.field}>
-                <Text style={styles.label}>🔒 密码</Text>
+                <View style={styles.labelRow}>
+                  <Ionicons name="lock-closed-outline" size={14} color={COLORS.nightSkyMid} />
+                  <Text style={styles.label}>密码</Text>
+                </View>
                 <TextInput
                   style={styles.input}
                   value={password}
@@ -265,11 +280,16 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   field: { marginBottom: SPACING.md },
+  labelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginBottom: SPACING.xs,
+  },
   label: {
     fontSize: FONTS.small,
     fontWeight: '700',
     color: COLORS.nightSkyMid,
-    marginBottom: SPACING.xs,
   },
   input: {
     borderWidth: 2,

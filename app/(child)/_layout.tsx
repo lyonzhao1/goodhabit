@@ -1,27 +1,63 @@
 import React from 'react';
 import { Tabs } from 'expo-router';
-import { COLORS } from '../../src/constants/theme';
-import { Text, TouchableOpacity, Alert } from 'react-native';
+import {
+  View,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  type ColorValue,
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
+import { COLORS } from '../../src/constants/theme';
+import { APP_ICONS, type AppIconKey } from '../../src/constants/icons';
 import { useModeStore } from '../../src/store/modeStore';
+import { confirmAction } from '../../src/utils/dialog';
 import { StatusBar } from 'expo-status-bar';
 
-function TabIcon({ emoji, focused }: { emoji: string; focused: boolean }) {
+// 深色底上只靠颜色区分选中态不够明显，再加一层浅紫胶囊
+function TabIcon({
+  active,
+  inactive,
+  focused,
+  color,
+}: {
+  active: AppIconKey;
+  inactive: AppIconKey;
+  focused: boolean;
+  color: ColorValue;
+}) {
   return (
-    <Text style={{ fontSize: 22, opacity: focused ? 1 : 0.5 }}>{emoji}</Text>
+    <View style={[styles.tabIconWrap, focused && styles.tabIconWrapActive]}>
+      <Ionicons name={focused ? APP_ICONS[active] : APP_ICONS[inactive]} size={22} color={color} />
+    </View>
   );
 }
 
 export default function ChildLayout() {
   const { switchToParentMode, selectedChild } = useModeStore();
 
+  // 退出儿童模式：不再需要 PIN 验证，仅保留一次轻量确认，避免孩子误触直接跳出。
+  function handleExitPress() {
+    confirmAction({
+      title: '退出儿童模式',
+      message: '确定要回到家长模式吗？',
+      confirmText: '退出',
+      cancelText: '再玩一会',
+      onConfirm: () => {
+        switchToParentMode();
+        router.replace('/(parent)');
+      },
+    });
+  }
+
   return (
     <>
       <StatusBar style="light" />
       <Tabs
         screenOptions={{
-          tabBarActiveTintColor: '#A78BFA',
-          tabBarInactiveTintColor: 'rgba(167,139,250,0.5)',
+          tabBarActiveTintColor: COLORS.primaryLight,
+          tabBarInactiveTintColor: 'rgba(167,139,250,0.55)',
           tabBarStyle: {
             backgroundColor: 'rgba(30,27,75,0.95)',
             borderTopColor: 'rgba(167,139,250,0.2)',
@@ -36,21 +72,13 @@ export default function ChildLayout() {
           headerTitleStyle: { fontWeight: '700' },
           headerRight: () => (
             <TouchableOpacity
-              style={{ marginRight: 16 }}
-              onPress={() =>
-                Alert.alert('退出儿童模式', '确定要回到家长模式吗？', [
-                  { text: '取消', style: 'cancel' },
-                  {
-                    text: '退出',
-                    onPress: () => {
-                      switchToParentMode();
-                      router.replace('/(parent)/');
-                    },
-                  },
-                ])
-              }
+              style={styles.headerBtn}
+              onPress={handleExitPress}
+              accessibilityRole="button"
+              accessibilityLabel="返回家长模式"
             >
-              <Text style={{ color: 'rgba(255,255,255,0.8)', fontSize: 14 }}>退出</Text>
+              <Ionicons name={APP_ICONS.lock} size={14} color="rgba(255,255,255,0.85)" />
+              <Text style={styles.headerBtnText}>家长</Text>
             </TouchableOpacity>
           ),
         }}
@@ -58,28 +86,63 @@ export default function ChildLayout() {
         <Tabs.Screen
           name="index"
           options={{
-            title: selectedChild ? `⭐ ${selectedChild.name}的任务` : '今日任务',
+            title: selectedChild ? `${selectedChild.name}的任务` : '今日任务',
             tabBarLabel: '摘星星',
-            tabBarIcon: ({ focused }) => <TabIcon emoji="⭐" focused={focused} />,
+            tabBarIcon: ({ focused, color }) => (
+              <TabIcon active="tabStar" inactive="tabStarOutline" focused={focused} color={color} />
+            ),
           }}
         />
         <Tabs.Screen
           name="ocean"
           options={{
-            title: '🌊 星海探险',
+            title: '星海探险',
             tabBarLabel: '探险',
-            tabBarIcon: ({ focused }) => <TabIcon emoji="🌊" focused={focused} />,
+            tabBarIcon: ({ focused, color }) => (
+              <TabIcon
+                active="tabOcean"
+                inactive="tabOceanOutline"
+                focused={focused}
+                color={color}
+              />
+            ),
           }}
         />
         <Tabs.Screen
           name="shop"
           options={{
-            title: '💫 星愿池',
+            title: '星愿池',
             tabBarLabel: '星愿池',
-            tabBarIcon: ({ focused }) => <TabIcon emoji="💫" focused={focused} />,
+            tabBarIcon: ({ focused, color }) => (
+              <TabIcon active="tabWish" inactive="tabWishOutline" focused={focused} color={color} />
+            ),
           }}
         />
       </Tabs>
     </>
   );
 }
+
+const styles = StyleSheet.create({
+  headerBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginRight: 16,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: 'rgba(167,139,250,0.18)',
+    borderWidth: 1,
+    borderColor: 'rgba(167,139,250,0.35)',
+  },
+  headerBtnText: { color: 'rgba(255,255,255,0.85)', fontSize: 13, fontWeight: '600' },
+  tabIconWrap: {
+    width: 44,
+    height: 26,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tabIconWrapActive: { backgroundColor: 'rgba(167,139,250,0.22)' },
+});

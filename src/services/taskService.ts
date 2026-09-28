@@ -3,6 +3,15 @@ import { supabase, Database } from './supabase';
 type Task = Database['tasks'];
 type TaskCompletion = Database['task_completions'];
 
+// 获取本地今日日期（YYYY-MM-DD，按设备时区，月日补零）
+export function getLocalToday(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 // 获取孩子的所有任务
 export async function getTasks(childId: string): Promise<Task[]> {
   const { data, error } = await supabase
@@ -16,7 +25,7 @@ export async function getTasks(childId: string): Promise<Task[]> {
 
 // 获取今日完成的任务ID列表
 export async function getTodayCompletions(childId: string): Promise<string[]> {
-  const today = new Date().toISOString().split('T')[0]; // YYYY-MM-DD
+  const today = getLocalToday(); // 本地日期 YYYY-MM-DD（设备时区）
   const { data, error } = await supabase
     .from('task_completions')
     .select('task_id')
@@ -30,7 +39,8 @@ export async function getTodayCompletions(childId: string): Promise<string[]> {
 export async function addTask(
   childId: string,
   name: string,
-  points: number
+  points: number,
+  icon?: string | null
 ): Promise<Task> {
   // 获取当前最大排序值
   const { data: existing } = await supabase
@@ -44,7 +54,7 @@ export async function addTask(
 
   const { data, error } = await supabase
     .from('tasks')
-    .insert({ child_id: childId, name, points, sort_order: sortOrder })
+    .insert({ child_id: childId, name, points, icon: icon ?? null, sort_order: sortOrder })
     .select()
     .single();
   if (error) throw error;
@@ -54,7 +64,7 @@ export async function addTask(
 // 修改任务
 export async function updateTask(
   id: string,
-  updates: { name?: string; points?: number; is_active?: boolean }
+  updates: { name?: string; points?: number; is_active?: boolean; icon?: string | null }
 ): Promise<void> {
   const { error } = await supabase.from('tasks').update(updates).eq('id', id);
   if (error) throw error;
@@ -67,17 +77,19 @@ export async function deleteTask(id: string): Promise<void> {
 }
 
 // 完成任务（调用原子函数，同时记录完成+更新积分）
+// 分值由服务端从任务表读取，打卡日期由服务端按设备时区计算
 export async function completeTask(
   taskId: string,
-  childId: string,
-  points: number
-): Promise<void> {
-  const { error } = await supabase.rpc('complete_task', {
+  childId: string
+): Promise<{ success: boolean; points: number; date: string }> {
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const { data, error } = await supabase.rpc('complete_task', {
     p_task_id: taskId,
     p_child_id: childId,
-    p_points: points,
+    p_timezone: tz,
   });
   if (error) throw error;
+  return data as { success: boolean; points: number; date: string };
 }
 
 // 获取完成历史（按日期分组）

@@ -12,10 +12,18 @@
 CREATE TABLE IF NOT EXISTS profiles (
   id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
   email TEXT,
+  -- bcrypt 哈希（由 set_pin RPC 写入），客户端无读取权限（见文件末尾的列级授权）
   pin_code TEXT,
+  -- 服务端 PIN 限流（连续失败 5 次锁定 5 分钟）
+  pin_fail_count INTEGER NOT NULL DEFAULT 0,
+  pin_locked_until TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- 兼容已存在的库：补充限流字段（幂等）
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS pin_fail_count INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS pin_locked_until TIMESTAMPTZ;
 
 -- 孩子表
 CREATE TABLE IF NOT EXISTS children (
@@ -37,10 +45,15 @@ CREATE TABLE IF NOT EXISTS tasks (
   child_id UUID NOT NULL REFERENCES children(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
   points INTEGER NOT NULL DEFAULT 10 CHECK (points > 0),
+  -- 家长显式指定的图标（emoji 字形）；为空时客户端按名称推断
+  icon TEXT,
   is_active BOOLEAN NOT NULL DEFAULT true,
   sort_order INTEGER NOT NULL DEFAULT 0,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- 兼容已存在的库：补充 icon 列（幂等）
+ALTER TABLE tasks ADD COLUMN IF NOT EXISTS icon TEXT;
 
 -- 任务完成记录表
 CREATE TABLE IF NOT EXISTS task_completions (
@@ -61,9 +74,17 @@ CREATE TABLE IF NOT EXISTS rewards (
   name TEXT NOT NULL,
   points_cost INTEGER NOT NULL CHECK (points_cost > 0),
   stock INTEGER NOT NULL DEFAULT -1, -- -1 表示无限库存
+  -- 家长显式指定的图标（emoji 字形）；为空时客户端按名称推断
+  icon TEXT,
+  -- 开启后孩子申请即生效，跳过"家长确认"这一步（小额礼物免确认）
+  auto_confirm BOOLEAN NOT NULL DEFAULT false,
   is_active BOOLEAN NOT NULL DEFAULT true,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- 兼容已存在的库：补充 icon / auto_confirm 列（幂等）
+ALTER TABLE rewards ADD COLUMN IF NOT EXISTS icon TEXT;
+ALTER TABLE rewards ADD COLUMN IF NOT EXISTS auto_confirm BOOLEAN NOT NULL DEFAULT false;
 
 -- 礼物兑换记录表
 CREATE TABLE IF NOT EXISTS reward_redemptions (
@@ -73,9 +94,15 @@ CREATE TABLE IF NOT EXISTS reward_redemptions (
   reward_name TEXT NOT NULL, -- 冗余存储，防止礼物被删后记录丢失名称
   points_spent INTEGER NOT NULL CHECK (points_spent > 0),
   status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'confirmed', 'cancelled')),
+  -- 是否已在「申请时」预占积分与库存（见 request_redemption）
+  -- false 表示迁移前的历史数据，仍走「确认时才扣分」的旧逻辑
+  points_reserved BOOLEAN NOT NULL DEFAULT false,
   redeemed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   confirmed_at TIMESTAMPTZ
 );
+
+-- 兼容已存在的库：补充 points_reserved 列（幂等）
+ALTER TABLE reward_redemptions ADD COLUMN IF NOT EXISTS points_reserved BOOLEAN NOT NULL DEFAULT false;
 
 -- 积分调整记录表
 CREATE TABLE IF NOT EXISTS point_adjustments (
@@ -172,48 +199,73 @@ CREATE POLICY "adjustments_select" ON point_adjustments FOR SELECT USING (auth.u
 -- -----------------------------------------------
 -- complete_task: 完成任务（原子操作）
 -- 功能：插入完成记录 + 增加积分（current_points + total_points）
--- 防重复：通过 UNIQUE 约束 (task_id, child_id, completed_at) 保证每天只能完成一次
+-- 安全：分值由服务端从 tasks 表读取，不信任客户端传参（防刷分）
+-- 时区："今天"按客户端传入的 p_timezone 计算（防 UTC 日界线问题）
+-- 防重复：显式校验 + UNIQUE 约束 (task_id, child_id, completed_at) 双保险
 -- -----------------------------------------------
 CREATE OR REPLACE FUNCTION complete_task(
   p_task_id UUID,
   p_child_id UUID,
-  p_points INTEGER
+  p_timezone TEXT DEFAULT 'UTC'
 )
-RETURNS VOID
+RETURNS JSON
 LANGUAGE plpgsql
 SECURITY DEFINER -- 绕过 RLS，由函数内部做鉴权
-SET search_path = '' -- 防御 search_path 注入攻击
+-- 与迁移 001/002/003/005 保持一致：函数体内用的是未限定表名（tasks/children）和
+-- auth.uid()，search_path 置空会让它们全部解析失败，故固定为 public。
+SET search_path = public
 AS $$
+DECLARE
+  v_today DATE;
+  v_task RECORD;
+  v_child RECORD;
 BEGIN
-  -- 鉴权：验证当前用户是该孩子的家长
-  IF NOT EXISTS (
-    SELECT 1 FROM children
-    WHERE id = p_child_id AND parent_id = auth.uid()
-  ) THEN
-    RAISE EXCEPTION '无权限：该孩子不属于当前用户';
+  -- 按客户端时区计算"今天"（解决 UTC 导致中国用户日界线变成早上 8 点的问题）
+  v_today := timezone(p_timezone, now())::date;
+
+  -- 校验任务：存在、启用中、且属于该孩子
+  SELECT id, points INTO v_task
+  FROM tasks
+  WHERE id = p_task_id AND child_id = p_child_id AND is_active = true;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION '任务不存在';
   END IF;
 
-  -- 验证任务属于该孩子
-  IF NOT EXISTS (
-    SELECT 1 FROM tasks
-    WHERE id = p_task_id AND child_id = p_child_id AND is_active = true
-  ) THEN
-    RAISE EXCEPTION '任务无效：任务不存在、不属于该孩子或已停用';
+  -- 校验孩子归属：当前用户必须是该孩子的家长
+  SELECT id INTO v_child
+  FROM children
+  WHERE id = p_child_id AND parent_id = auth.uid();
+  IF NOT FOUND THEN
+    RAISE EXCEPTION '孩子档案不存在';
   END IF;
 
-  -- 插入完成记录（UNIQUE 约束会自动防止同一天重复完成）
+  -- 防重复打卡：同一任务同一孩子同一天只能完成一次
+  IF EXISTS (
+    SELECT 1 FROM task_completions
+    WHERE task_id = p_task_id AND child_id = p_child_id AND completed_at = v_today
+  ) THEN
+    RAISE EXCEPTION '今天已经打过卡啦';
+  END IF;
+
+  -- 插入完成记录（分值必须用任务表里的 v_task.points，绝不信任客户端传参）
   INSERT INTO task_completions (task_id, child_id, points, completed_at)
-  VALUES (p_task_id, p_child_id, p_points, CURRENT_DATE);
+  VALUES (p_task_id, p_child_id, v_task.points, v_today);
 
   -- 原子更新积分
   UPDATE children
   SET
-    current_points = current_points + p_points,
-    total_points = total_points + p_points,
+    current_points = current_points + v_task.points,
+    total_points = total_points + v_task.points,
     updated_at = NOW()
   WHERE id = p_child_id;
+
+  RETURN json_build_object('success', true, 'points', v_task.points, 'date', v_today);
 END;
 $$;
+
+-- complete_task 权限收敛：SECURITY DEFINER 函数仅允许登录用户执行
+REVOKE EXECUTE ON FUNCTION complete_task(UUID, UUID, TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION complete_task(UUID, UUID, TEXT) TO authenticated;
 
 -- -----------------------------------------------
 -- adjust_points: 手动调整积分（原子操作）
@@ -228,7 +280,7 @@ CREATE OR REPLACE FUNCTION adjust_points(
 RETURNS VOID
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = '' -- 防御 search_path 注入攻击
+SET search_path = public
 AS $$
 DECLARE
   v_current_points INTEGER;
@@ -280,8 +332,105 @@ END;
 $$;
 
 -- -----------------------------------------------
--- confirm_redemption: 确认礼物兑换（原子操作）
--- 功能：验证条件 + 扣除积分 + 更新状态 + 扣减库存
+-- request_redemption: 申请兑换礼物（原子操作）
+-- 功能：校验积分/库存 + 立即扣分 + 预占库存 + 插入 pending 记录
+-- 安全：分值/名称由服务端从 rewards 表读取，不信任客户端传参
+-- 说明：申请即预占，家长确认时只是状态流转（不会出现"确认时积分不足"）
+-- -----------------------------------------------
+CREATE OR REPLACE FUNCTION request_redemption(
+  p_reward_id UUID,
+  p_child_id UUID
+)
+RETURNS JSON
+LANGUAGE plpgsql
+SECURITY DEFINER -- 绕过 RLS，由函数内部做鉴权
+SET search_path = public -- 防止 search_path 劫持（SECURITY DEFINER 最佳实践）
+AS $$
+DECLARE
+  v_reward RECORD;
+  v_child RECORD;
+  v_redemption_id UUID;
+  v_status TEXT;
+BEGIN
+  -- 加行锁：锁住孩子行，避免并发申请同时通过积分校验
+  SELECT id, current_points INTO v_child
+  FROM children
+  WHERE id = p_child_id AND parent_id = auth.uid()
+  FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION '孩子档案不存在';
+  END IF;
+
+  -- 礼物分值/名称/免确认开关一律以服务端为准，绝不信任客户端传参
+  SELECT id, name, points_cost, stock, auto_confirm INTO v_reward
+  FROM rewards
+  WHERE id = p_reward_id AND parent_id = auth.uid() AND is_active = true
+  FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION '礼物不存在或已下架';
+  END IF;
+
+  -- 同一个礼物只允许存在一条待确认申请，避免重复提交
+  IF EXISTS (
+    SELECT 1 FROM reward_redemptions
+    WHERE reward_id = p_reward_id
+      AND child_id = p_child_id
+      AND status = 'pending'
+  ) THEN
+    RAISE EXCEPTION '这个礼物已经申请过啦，等爸爸妈妈确认一下吧';
+  END IF;
+
+  -- 校验积分（此时已持有孩子行锁，读到的是最新值）
+  IF v_child.current_points < v_reward.points_cost THEN
+    RAISE EXCEPTION '星星不够：当前 % 颗，需要 % 颗', v_child.current_points, v_reward.points_cost;
+  END IF;
+
+  -- 校验并预占库存
+  IF v_reward.stock != -1 AND v_reward.stock <= 0 THEN
+    RAISE EXCEPTION '库存不足：该礼物暂时换不了';
+  END IF;
+
+  -- 申请即扣分（家长拒绝时由 cancel_redemption 原路退回）
+  UPDATE children
+  SET
+    current_points = current_points - v_reward.points_cost,
+    updated_at = NOW()
+  WHERE id = p_child_id;
+
+  -- 预占库存
+  IF v_reward.stock != -1 THEN
+    UPDATE rewards SET stock = stock - 1 WHERE id = p_reward_id;
+  END IF;
+
+  -- 免确认的礼物直接落成 confirmed，省掉家长点头这一步
+  v_status := CASE WHEN v_reward.auto_confirm THEN 'confirmed' ELSE 'pending' END;
+
+  INSERT INTO reward_redemptions (
+    reward_id, child_id, reward_name, points_spent, status, points_reserved, confirmed_at
+  ) VALUES (
+    v_reward.id, p_child_id, v_reward.name, v_reward.points_cost, v_status, true,
+    CASE WHEN v_status = 'confirmed' THEN NOW() ELSE NULL END
+  )
+  RETURNING id INTO v_redemption_id;
+
+  RETURN json_build_object(
+    'success', true,
+    'redemption_id', v_redemption_id,
+    'reward_name', v_reward.name,
+    'points_spent', v_reward.points_cost,
+    'status', v_status
+  );
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION request_redemption(UUID, UUID) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION request_redemption(UUID, UUID) TO authenticated;
+
+-- -----------------------------------------------
+-- confirm_redemption: 确认礼物兑换
+-- 功能：状态流转 pending → confirmed
+-- 说明：积分与库存在 request_redemption 中已预占，此处不重复扣减；
+--       points_reserved = false 的历史数据仍走旧逻辑（此处扣分）
 -- -----------------------------------------------
 CREATE OR REPLACE FUNCTION confirm_redemption(
   p_redemption_id UUID
@@ -289,7 +438,7 @@ CREATE OR REPLACE FUNCTION confirm_redemption(
 RETURNS VOID
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = '' -- 防御 search_path 注入攻击
+SET search_path = public
 AS $$
 DECLARE
   v_redemption RECORD;
@@ -297,15 +446,14 @@ DECLARE
   v_reward_stock INTEGER;
 BEGIN
   -- 获取兑换记录（加锁）
-  SELECT r.*, c.parent_id, c.current_points
+  SELECT r.*, c.parent_id
   INTO v_redemption
   FROM reward_redemptions r
   JOIN children c ON c.id = r.child_id
   WHERE r.id = p_redemption_id
   FOR UPDATE OF r;
 
-  -- 检查兑换记录是否存在
-  IF v_redemption IS NULL THEN
+  IF NOT FOUND THEN
     RAISE EXCEPTION '兑换记录不存在';
   END IF;
 
@@ -319,18 +467,24 @@ BEGIN
     RAISE EXCEPTION '该兑换申请已被处理（状态：%）', v_redemption.status;
   END IF;
 
-  -- 获取孩子当前积分（加锁）
+  -- 新流程：申请时已预占，确认只是状态流转
+  IF v_redemption.points_reserved THEN
+    UPDATE reward_redemptions
+    SET status = 'confirmed', confirmed_at = NOW()
+    WHERE id = p_redemption_id;
+    RETURN;
+  END IF;
+
+  -- ---- 以下为旧数据兼容分支：迁移前提交的 pending 记录才在此扣分 ----
   SELECT current_points INTO v_child_points
   FROM children
   WHERE id = v_redemption.child_id
   FOR UPDATE;
 
-  -- 检查积分是否足够
   IF v_child_points < v_redemption.points_spent THEN
     RAISE EXCEPTION '积分不足：当前 % 颗星，需要 % 颗', v_child_points, v_redemption.points_spent;
   END IF;
 
-  -- 检查库存（如果礼物还存在且有限库存）
   IF v_redemption.reward_id IS NOT NULL THEN
     SELECT stock INTO v_reward_stock
     FROM rewards
@@ -341,21 +495,18 @@ BEGIN
     END IF;
   END IF;
 
-  -- 扣除积分
   UPDATE children
   SET
     current_points = current_points - v_redemption.points_spent,
     updated_at = NOW()
   WHERE id = v_redemption.child_id;
 
-  -- 更新兑换状态
   UPDATE reward_redemptions
   SET
     status = 'confirmed',
     confirmed_at = NOW()
   WHERE id = p_redemption_id;
 
-  -- 扣减库存（如果是有限库存的礼物）
   IF v_redemption.reward_id IS NOT NULL THEN
     UPDATE rewards
     SET stock = stock - 1
@@ -363,3 +514,249 @@ BEGIN
   END IF;
 END;
 $$;
+
+REVOKE EXECUTE ON FUNCTION confirm_redemption(UUID) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION confirm_redemption(UUID) TO authenticated;
+
+-- -----------------------------------------------
+-- cancel_redemption: 取消/拒绝兑换（原子操作）
+-- 功能：状态流转 pending → cancelled + 退还预占的积分与库存
+-- -----------------------------------------------
+CREATE OR REPLACE FUNCTION cancel_redemption(
+  p_redemption_id UUID
+)
+RETURNS JSON
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_redemption RECORD;
+BEGIN
+  SELECT r.*, c.parent_id
+  INTO v_redemption
+  FROM reward_redemptions r
+  JOIN children c ON c.id = r.child_id
+  WHERE r.id = p_redemption_id
+  FOR UPDATE OF r;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION '兑换记录不存在';
+  END IF;
+
+  -- 鉴权：验证当前用户是该孩子的家长
+  IF v_redemption.parent_id != auth.uid() THEN
+    RAISE EXCEPTION '无权限：该孩子不属于当前用户';
+  END IF;
+
+  IF v_redemption.status != 'pending' THEN
+    RAISE EXCEPTION '该兑换申请已被处理（状态：%）', v_redemption.status;
+  END IF;
+
+  UPDATE reward_redemptions
+  SET status = 'cancelled'
+  WHERE id = p_redemption_id;
+
+  -- 退还申请时预扣的积分与库存（旧数据未预占，不退还）
+  IF v_redemption.points_reserved THEN
+    UPDATE children
+    SET
+      current_points = current_points + v_redemption.points_spent,
+      updated_at = NOW()
+    WHERE id = v_redemption.child_id;
+
+    IF v_redemption.reward_id IS NOT NULL THEN
+      UPDATE rewards
+      SET stock = stock + 1
+      WHERE id = v_redemption.reward_id AND stock != -1;
+    END IF;
+  END IF;
+
+  RETURN json_build_object(
+    'success', true,
+    'refunded', CASE WHEN v_redemption.points_reserved THEN v_redemption.points_spent ELSE 0 END
+  );
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION cancel_redemption(UUID) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION cancel_redemption(UUID) TO authenticated;
+
+-- ========================
+-- 5. PIN 相关 RPC（服务端 bcrypt 校验 + 服务端限流）
+-- 说明：PIN 的哈希绝不下发到客户端，4 位数字离线爆破只需 1 万次尝试
+-- ========================
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+
+-- set_pin: 设置/修改 PIN（bcrypt 哈希 + 清零失败计数）
+CREATE OR REPLACE FUNCTION set_pin(p_pin TEXT)
+RETURNS JSON
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, extensions
+AS $$
+BEGIN
+  IF auth.uid() IS NULL THEN
+    RAISE EXCEPTION '未登录';
+  END IF;
+
+  IF p_pin !~ '^[0-9]{4}$' THEN
+    RAISE EXCEPTION 'PIN 码必须是 4 位数字';
+  END IF;
+
+  -- UPSERT：兼容历史上没有 profiles 行的情况
+  INSERT INTO profiles (id, pin_code, pin_fail_count, pin_locked_until, updated_at)
+  VALUES (auth.uid(), crypt(p_pin, gen_salt('bf', 10)), 0, NULL, NOW())
+  ON CONFLICT (id) DO UPDATE
+  SET
+    pin_code = crypt(p_pin, gen_salt('bf', 10)),
+    pin_fail_count = 0,
+    pin_locked_until = NULL,
+    updated_at = NOW();
+
+  RETURN json_build_object('success', true);
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION set_pin(TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION set_pin(TEXT) TO authenticated;
+
+-- verify_pin: 服务端校验（连续失败 5 次锁定 5 分钟）
+-- 返回 { ok, locked, remainSeconds, remainAttempts, notSet? }
+CREATE OR REPLACE FUNCTION verify_pin(p_pin TEXT)
+RETURNS JSON
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, extensions
+AS $$
+DECLARE
+  v_code TEXT;
+  v_fail INTEGER;
+  v_locked_until TIMESTAMPTZ;
+  v_ok BOOLEAN := false;
+  v_legacy BOOLEAN := false;
+  v_remain_seconds INTEGER;
+  v_max_failures CONSTANT INTEGER := 5;
+  v_lock_interval CONSTANT INTERVAL := INTERVAL '5 minutes';
+BEGIN
+  IF auth.uid() IS NULL THEN
+    RAISE EXCEPTION '未登录';
+  END IF;
+
+  SELECT pin_code, pin_fail_count, pin_locked_until
+  INTO v_code, v_fail, v_locked_until
+  FROM profiles
+  WHERE id = auth.uid()
+  FOR UPDATE;
+
+  IF NOT FOUND OR v_code IS NULL THEN
+    RETURN json_build_object('ok', false, 'locked', false, 'remainAttempts', 0, 'notSet', true);
+  END IF;
+
+  IF v_locked_until IS NOT NULL AND v_locked_until > NOW() THEN
+    v_remain_seconds := GREATEST(
+      0, CEIL(EXTRACT(EPOCH FROM (v_locked_until - NOW())))::INTEGER
+    );
+    RETURN json_build_object(
+      'ok', false, 'locked', true, 'remainSeconds', v_remain_seconds, 'remainAttempts', 0
+    );
+  END IF;
+
+  -- 兼容历史数据：旧版是 SHA-256( pin + 固定 salt ) 的 64 位十六进制，验证成功后自动升级
+  IF v_code ~ '^[0-9a-f]{64}$' THEN
+    v_legacy := true;
+    v_ok := (v_code = encode(digest(p_pin || 'goodhabit_salt_2024', 'sha256'), 'hex'));
+  ELSE
+    v_ok := (v_code = crypt(p_pin, v_code));
+  END IF;
+
+  IF v_ok THEN
+    UPDATE profiles
+    SET
+      pin_fail_count = 0,
+      pin_locked_until = NULL,
+      pin_code = CASE WHEN v_legacy THEN crypt(p_pin, gen_salt('bf', 10)) ELSE pin_code END,
+      updated_at = NOW()
+    WHERE id = auth.uid();
+
+    RETURN json_build_object('ok', true, 'locked', false, 'remainAttempts', v_max_failures);
+  END IF;
+
+  v_fail := COALESCE(v_fail, 0) + 1;
+
+  IF v_fail >= v_max_failures THEN
+    UPDATE profiles
+    SET
+      pin_fail_count = v_fail,
+      pin_locked_until = NOW() + v_lock_interval,
+      updated_at = NOW()
+    WHERE id = auth.uid();
+
+    RETURN json_build_object(
+      'ok', false, 'locked', true,
+      'remainSeconds', EXTRACT(EPOCH FROM v_lock_interval)::INTEGER,
+      'remainAttempts', 0
+    );
+  END IF;
+
+  UPDATE profiles SET pin_fail_count = v_fail, updated_at = NOW() WHERE id = auth.uid();
+
+  RETURN json_build_object(
+    'ok', false, 'locked', false, 'remainAttempts', v_max_failures - v_fail
+  );
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION verify_pin(TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION verify_pin(TEXT) TO authenticated;
+
+-- pin_status: 是否已设置 PIN + 当前锁定状态
+CREATE OR REPLACE FUNCTION pin_status()
+RETURNS JSON
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, extensions
+AS $$
+DECLARE
+  v_code TEXT;
+  v_locked_until TIMESTAMPTZ;
+  v_fail INTEGER;
+  v_remain INTEGER := 0;
+  v_max_failures CONSTANT INTEGER := 5;
+BEGIN
+  IF auth.uid() IS NULL THEN
+    RAISE EXCEPTION '未登录';
+  END IF;
+
+  SELECT pin_code, pin_locked_until, pin_fail_count
+  INTO v_code, v_locked_until, v_fail
+  FROM profiles
+  WHERE id = auth.uid();
+
+  IF v_locked_until IS NOT NULL AND v_locked_until > NOW() THEN
+    v_remain := GREATEST(
+      0, CEIL(EXTRACT(EPOCH FROM (v_locked_until - NOW())))::INTEGER
+    );
+  END IF;
+
+  RETURN json_build_object(
+    'isSet', v_code IS NOT NULL,
+    'locked', v_remain > 0,
+    'remainSeconds', v_remain,
+    'remainAttempts', GREATEST(0, v_max_failures - COALESCE(v_fail, 0))
+  );
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION pin_status() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION pin_status() TO authenticated;
+
+-- ========================
+-- 6. 权限：收回 pin_code 的客户端读取权限
+--    表级 SELECT 会覆盖列级 REVOKE，故必须先收回表级再按列授予
+-- ========================
+REVOKE SELECT ON profiles FROM authenticated;
+GRANT SELECT (id, email, created_at, updated_at) ON profiles TO authenticated;
+
+REVOKE SELECT ON profiles FROM anon;
+GRANT SELECT (id, email, created_at, updated_at) ON profiles TO anon;

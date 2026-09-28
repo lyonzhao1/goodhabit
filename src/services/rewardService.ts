@@ -31,11 +31,12 @@ export async function addReward(
   parentId: string,
   name: string,
   pointsCost: number,
-  stock: number = -1
+  stock: number = -1,
+  icon?: string | null
 ): Promise<Reward> {
   const { data, error } = await supabase
     .from('rewards')
-    .insert({ parent_id: parentId, name, points_cost: pointsCost, stock })
+    .insert({ parent_id: parentId, name, points_cost: pointsCost, stock, icon: icon ?? null })
     .select()
     .single();
   if (error) throw error;
@@ -45,7 +46,14 @@ export async function addReward(
 // 修改礼物
 export async function updateReward(
   id: string,
-  updates: { name?: string; points_cost?: number; stock?: number; is_active?: boolean }
+  updates: {
+    name?: string;
+    points_cost?: number;
+    stock?: number;
+    is_active?: boolean;
+    icon?: string | null;
+    auto_confirm?: boolean;
+  }
 ): Promise<void> {
   const { error } = await supabase.from('rewards').update(updates).eq('id', id);
   if (error) throw error;
@@ -58,21 +66,30 @@ export async function deleteReward(id: string): Promise<void> {
 }
 
 // 申请兑换礼物（儿童操作）
-// 注意：积分和库存校验在 confirm_redemption RPC 中原子执行
+// 说明：通过 request_redemption RPC 原子执行「校验积分/库存 → 立即扣分 → 预占库存」，
+//      因此家长确认时不会再出现「积分不足」，也不会出现超支申请。
+//      礼物名称与分值由服务端从 rewards 表读取，客户端无法篡改。
 export async function redeemReward(
   rewardId: string,
-  childId: string,
-  rewardName: string,
-  pointsCost: number
-): Promise<void> {
-  const { error } = await supabase.from('reward_redemptions').insert({
-    reward_id: rewardId,
-    child_id: childId,
-    reward_name: rewardName,
-    points_spent: pointsCost,
-    status: 'pending',
+  childId: string
+): Promise<{
+  redemptionId: string;
+  rewardName: string;
+  pointsSpent: number;
+  // confirmed 表示该礼物开启了"免确认"，申请即生效
+  status: 'pending' | 'confirmed';
+}> {
+  const { data, error } = await supabase.rpc('request_redemption', {
+    p_reward_id: rewardId,
+    p_child_id: childId,
   });
   if (error) throw error;
+  return {
+    redemptionId: data?.redemption_id,
+    rewardName: data?.reward_name,
+    pointsSpent: data?.points_spent,
+    status: data?.status === 'confirmed' ? 'confirmed' : 'pending',
+  };
 }
 
 // 获取待确认的兑换申请（家长查看）
@@ -96,7 +113,8 @@ export async function getPendingRedemptions(parentId: string): Promise<
     }));
 }
 
-// 确认兑换（家长操作，原子扣除积分）
+// 确认兑换（家长操作）
+// 说明：积分与库存在申请时已由 request_redemption 预占，此处仅做状态流转
 export async function confirmRedemption(redemptionId: string): Promise<void> {
   const { error } = await supabase.rpc('confirm_redemption', {
     p_redemption_id: redemptionId,
@@ -104,27 +122,14 @@ export async function confirmRedemption(redemptionId: string): Promise<void> {
   if (error) throw error;
 }
 
-// 取消兑换（仅限家长操作自己孩子的兑换）
-export async function cancelRedemption(redemptionId: string, parentId: string): Promise<void> {
-  // 先验证该兑换记录属于当前家长的孩子
-  const { data: redemption, error: fetchError } = await supabase
-    .from('reward_redemptions')
-    .select('child_id, children!inner(parent_id)')
-    .eq('id', redemptionId)
-    .single();
-
-  if (fetchError) throw fetchError;
-  if ((redemption as any)?.children?.parent_id !== parentId) {
-    throw new Error('无权限取消该兑换');
-  }
-
-  const { error } = await supabase
-    .from('reward_redemptions')
-    .update({ status: 'cancelled' })
-    .eq('id', redemptionId)
-    .eq('status', 'pending'); // 只能取消 pending 状态的
-
+// 取消/拒绝兑换（家长操作，原子退还预占的积分与库存）
+// 鉴权在 cancel_redemption RPC 内通过 auth.uid() 完成，无需客户端传 parentId
+export async function cancelRedemption(redemptionId: string): Promise<number> {
+  const { data, error } = await supabase.rpc('cancel_redemption', {
+    p_redemption_id: redemptionId,
+  });
   if (error) throw error;
+  return (data?.refunded as number) ?? 0;
 }
 
 // 获取兑换历史（孩子的）

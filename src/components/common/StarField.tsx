@@ -1,7 +1,7 @@
-import React, { useEffect, useRef, useMemo } from 'react';
-import { Animated, StyleSheet, View, Dimensions } from 'react-native';
+import React, { useEffect, useMemo, useRef } from 'react';
+import { Animated, StyleSheet, View, useWindowDimensions } from 'react-native';
 
-const { width, height } = Dimensions.get('window');
+const STAR_COUNT = 12;
 
 interface Star {
   x: number;
@@ -11,26 +11,26 @@ interface Star {
   duration: number;
 }
 
-const STAR_COUNT = 12;
-const STAR_CONFIGS: Omit<Star, 'opacity'>[] = Array.from({ length: STAR_COUNT }, (_, i) => ({
-  x: (i * 83 + 47) % width,
-  y: (i * 137 + 31) % (height * 0.8),
-  size: 2 + (i % 4),
-  duration: 2000 + (i * 300) % 2000,
-}));
-
 export default function StarField() {
-  const animations = useRef<Animated.CompositeAnimation[]>([]);
+  // 用 useWindowDimensions 而不是模块级 Dimensions.get，
+  // 保证 Web 端窗口变化 / 折叠屏展开后星星位置重新计算
+  const { width, height } = useWindowDimensions();
 
-  // 每个组件实例独立创建 Animated.Value，避免跨实例共享内存泄漏
-  const stars: Star[] = useMemo(
+  // 预生成固定星星，避免每次渲染随机位置；
+  // 尺寸变化时重新生成，因此放在 useMemo 里而不是模块作用域
+  const stars = useMemo<Star[]>(
     () =>
-      STAR_CONFIGS.map((config, i) => ({
-        ...config,
+      Array.from({ length: STAR_COUNT }, (_, i) => ({
+        x: (i * 83 + 47) % width,
+        y: (i * 137 + 31) % (height * 0.8),
+        size: 2 + (i % 4),
         opacity: new Animated.Value(i % 2 === 0 ? 0.2 : 0.8),
+        duration: 2000 + ((i * 300) % 2000),
       })),
-    [],
+    [width, height]
   );
+
+  const animations = useRef<Animated.CompositeAnimation[]>([]);
 
   useEffect(() => {
     animations.current = stars.map((star) => {
@@ -55,7 +55,7 @@ export default function StarField() {
     return () => {
       animations.current.forEach((a) => a.stop());
     };
-  }, []);
+  }, [stars]);
 
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="none">

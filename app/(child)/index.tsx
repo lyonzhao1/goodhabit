@@ -1,40 +1,40 @@
-import React, { useEffect, useState, useRef, useCallback, memo } from 'react';
+import React, { useEffect, useState, useRef, useCallback } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  Alert,
-  Animated,
   RefreshControl,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import { Ionicons } from '@expo/vector-icons';
+import Animated, {
+  FadeInDown,
+  ZoomIn,
+  useSharedValue,
+  useAnimatedStyle,
+  withSequence,
+  withTiming,
+  withSpring,
+} from 'react-native-reanimated';
 import { useModeStore } from '../../src/store/modeStore';
 import { useChildStore } from '../../src/store/childStore';
 import { getTasks, getTodayCompletions, completeTask } from '../../src/services/taskService';
 import { getChild } from '../../src/services/childService';
 import { COLORS, FONTS, SPACING, RADIUS, CHILD_NIGHT_GRADIENT, SCORE_GRADIENT } from '../../src/constants/theme';
-import { getUnlockedAnimals, checkNewUnlock } from '../../src/constants/oceanAnimals';
+import { APP_ICONS, POINTS_MARK, resolveTaskVisual } from '../../src/constants/icons';
+import { getUnlockedAnimals, checkNewUnlock, getAnimalVisual } from '../../src/constants/oceanAnimals';
+import { notifyError } from '../../src/utils/dialog';
 import { Database } from '../../src/services/supabase';
 import UnlockModal from '../../src/components/child/UnlockModal';
 import StarField from '../../src/components/common/StarField';
+import VisualIcon from '../../src/components/common/VisualIcon';
+import { AnimatedNumber } from '../../src/components/child/animations/AnimatedNumber';
+import { GlowProgress } from '../../src/components/child/animations/GlowProgress';
+import { FlyingStars, type StarBurst } from '../../src/components/child/animations/FlyingStars';
 
 type Task = Database['tasks'];
-
-const TASK_ICONS: Record<string, string> = {
-  '刷牙': '🪥', '洗脸': '🧼', '洗澡': '🛁', '吃饭': '🍽️',
-  '做作业': '📚', '阅读': '📖', '整理': '🧹', '收拾玩具': '🧸',
-  '运动': '⚽', '练琴': '🎹', '画画': '🎨', '早睡': '🌙',
-  '起床': '☀️', '喝水': '💧',
-};
-
-function getTaskIcon(name: string): string {
-  for (const key of Object.keys(TASK_ICONS)) {
-    if (name.includes(key)) return TASK_ICONS[key];
-  }
-  return '⭐';
-}
 
 // 任务卡片彩色图标背景
 const ICON_COLORS = [
@@ -42,42 +42,75 @@ const ICON_COLORS = [
   '#A78BFA', '#F472B6', '#7C5CFC', '#55EFC4',
 ];
 
-// 使用 React.memo 避免任务卡片不必要的重渲染
-const CheckTaskCard = memo(function CheckTaskCard({
-  task,
-  index,
-  done,
-  onPress,
-}: {
+/** 测量视图相对窗口的位置，用于计算星星飞行的起点 / 终点 */
+function measure(el: View | null): Promise<{ x: number; y: number; w: number; h: number } | null> {
+  return new Promise((resolve) => {
+    if (!el) {
+      resolve(null);
+      return;
+    }
+    el.measureInWindow((x, y, w, h) => resolve({ x, y, w, h }));
+  });
+}
+
+interface TaskCardProps {
   task: Task;
   index: number;
   done: boolean;
-  onPress: (task: Task) => void;
-}) {
-  const bounceAnim = useRef(new Animated.Value(1)).current;
+  iconBg: string;
+  onComplete: (task: Task) => void;
+  measureRef: (el: View | null) => void;
+}
+
+/**
+ * 单张任务卡片：
+ * - 入场用 FadeInDown 逐张错峰滑入；
+ * - 点击时先做一次弹性缩放（即时手感反馈），再触发上层的星星飞行动画；
+ * - measureRef 把卡片宿主视图登记给父级，供 FlyingStars 计算飞行起点。
+ */
+function TaskCard({ task, index, done, iconBg, onComplete, measureRef }: TaskCardProps) {
+  const scale = useSharedValue(1);
+  const animatedStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
 
   const handlePress = () => {
     if (done) return;
-    Animated.sequence([
-      Animated.timing(bounceAnim, { toValue: 1.15, duration: 100, useNativeDriver: true }),
-      Animated.spring(bounceAnim, { toValue: 1, friction: 3, useNativeDriver: true }),
-    ]).start();
-    onPress(task);
+    scale.value = withSequence(
+      withTiming(0.92, { duration: 90 }),
+      withSpring(1, { damping: 8, stiffness: 300 })
+    );
+    onComplete(task);
   };
 
-  const icon = getTaskIcon(task.name);
-  const iconBg = ICON_COLORS[index % ICON_COLORS.length];
-
   return (
-    <Animated.View style={{ transform: [{ scale: bounceAnim }] }}>
-      <TouchableOpacity onPress={handlePress} disabled={done} activeOpacity={0.75}>
-        <View style={[styles.taskCard, done ? styles.taskCardDone : null]}>
+    <Animated.View
+      entering={FadeInDown.delay(Math.min(index * 70, 350)).springify().damping(15)}
+      style={animatedStyle}
+    >
+      <TouchableOpacity
+        onPress={handlePress}
+        disabled={done}
+        activeOpacity={0.8}
+        accessibilityRole="button"
+        accessibilityLabel={done ? `${task.name} 已完成` : `完成 ${task.name}，获得 ${task.points} 颗星星`}
+      >
+        <View
+          ref={measureRef}
+          collapsable={false}
+          style={[styles.taskCard, done ? styles.taskCardDone : null]}
+        >
+          {/* 圆形彩色图标 */}
           <View style={[styles.taskIconWrap, { backgroundColor: done ? 'rgba(110,231,183,0.3)' : iconBg + '33' }]}>
-            <Text style={styles.taskIcon}>{done ? '✅' : icon}</Text>
+            {done ? (
+              <Ionicons name={APP_ICONS.check} size={26} color={COLORS.success} />
+            ) : (
+              <VisualIcon spec={resolveTaskVisual(task.name, task.icon)} size={26} color={iconBg} />
+            )}
           </View>
           <View style={styles.taskContent}>
             <Text style={[styles.taskName, done ? styles.taskNameDone : null]}>{task.name}</Text>
-            <Text style={[styles.taskPoints, done ? styles.taskPointsDone : null]}>+{task.points} ⭐</Text>
+            <Text style={[styles.taskPoints, done ? styles.taskPointsDone : null]}>
+              +{task.points} {POINTS_MARK}
+            </Text>
           </View>
           {done && (
             <View style={styles.doneBadge}>
@@ -88,7 +121,7 @@ const CheckTaskCard = memo(function CheckTaskCard({
       </TouchableOpacity>
     </Animated.View>
   );
-});
+}
 
 export default function ChildTaskScreen() {
   const { selectedChild } = useModeStore();
@@ -98,6 +131,14 @@ export default function ChildTaskScreen() {
   const [childPoints, setChildPoints] = useState({ total: 0, current: 0 });
   const [refreshing, setRefreshing] = useState(false);
   const [unlockAnimal, setUnlockAnimal] = useState<any>(null);
+  // 星星飞行特效：完成任务后从卡片飞向积分卡
+  const [burst, setBurst] = useState<StarBurst | null>(null);
+
+  const containerRef = useRef<View>(null);
+  const pointsCardRef = useRef<View>(null);
+  const taskCardRefs = useRef<Record<string, View | null>>({});
+  // 星星落地后再提交的积分 / 解锁数据（让「数字滚动」发生在「星星到达」之后）
+  const pendingRef = useRef<{ points: { total: number; current: number }; unlock: any } | null>(null);
 
   async function loadData() {
     if (!selectedChild) return;
@@ -124,39 +165,75 @@ export default function ChildTaskScreen() {
     setRefreshing(false);
   }
 
+  // 用 useCallback 包裹：引用稳定，配合 memo 卡片避免每次渲染重建
   const handleCompleteTask = useCallback(async (task: Task) => {
     if (!selectedChild) return;
     if (completedIds.includes(task.id)) return;
 
-    const bounceAnim = getBounceAnim(task.id);
-    Animated.sequence([
-      Animated.timing(bounceAnim, { toValue: 1.15, duration: 100, useNativeDriver: true }),
-      Animated.spring(bounceAnim, { toValue: 1, friction: 3, useNativeDriver: true }),
-    ]).start();
-
     const prevTotal = childPoints.total;
 
     try {
-      await completeTask(task.id, selectedChild.id, task.points);
+      await completeTask(task.id, selectedChild.id);
       const newTotal = prevTotal + task.points;
       const newCurrent = childPoints.current + task.points;
 
+      // 卡片立即标记完成（手感即时），全局 store 同步更新保证数据一致
       setCompletedIds((prev) => [...prev, task.id]);
-      setChildPoints({ total: newTotal, current: newCurrent });
       updateChild(selectedChild.id, { total_points: newTotal, current_points: newCurrent });
 
       const newAnimal = checkNewUnlock(prevTotal, newTotal);
-      if (newAnimal) {
-        setTimeout(() => setUnlockAnimal(newAnimal), 400);
+
+      // 测量任务卡与积分卡位置，点燃星星飞行动画；
+      // 积分数字与解锁弹窗推迟到星星落地后再呈现，形成「打卡→星星飞→数字涨→解锁」的节奏。
+      const [cardBox, pointsBox, containerBox] = await Promise.all([
+        measure(taskCardRefs.current[task.id]),
+        measure(pointsCardRef.current),
+        measure(containerRef.current),
+      ]);
+
+      if (cardBox && pointsBox && containerBox) {
+        pendingRef.current = { points: { total: newTotal, current: newCurrent }, unlock: newAnimal };
+        setBurst({
+          id: Date.now(),
+          fromX: cardBox.x - containerBox.x + cardBox.w / 2,
+          fromY: cardBox.y - containerBox.y + cardBox.h / 2,
+          toX: pointsBox.x - containerBox.x + pointsBox.w / 2,
+          toY: pointsBox.y - containerBox.y + pointsBox.h / 2,
+          count: Math.min(9, 4 + Math.round(task.points / 4)),
+        });
+      } else {
+        // 测量失败兜底：直接提交，不阻塞奖励
+        setChildPoints({ total: newTotal, current: newCurrent });
+        if (newAnimal) setTimeout(() => setUnlockAnimal(newAnimal), 400);
       }
     } catch (e: any) {
-      if (e.message?.includes('unique')) {
+      // 重复打卡（服务端"今天已经打过卡啦"异常，或 23505 唯一约束兜底）：同步本地已完成状态
+      if (
+        e.message?.includes('已经打过卡') ||
+        e.message?.includes('unique') ||
+        e.message?.includes('duplicate key')
+      ) {
         setCompletedIds((prev) => [...prev, task.id]);
       } else {
-        Alert.alert('哎呀', e.message);
+        notifyError(e.message ?? '请稍后重试', '哎呀');
       }
     }
   }, [selectedChild, completedIds, childPoints, updateChild]);
+
+  // 星星落地：数字开始滚动，随后（若解锁）弹出新朋友庆祝
+  const handleBurstFinished = useCallback(() => {
+    const pending = pendingRef.current;
+    pendingRef.current = null;
+    if (pending) {
+      setChildPoints(pending.points);
+      if (pending.unlock) {
+        const animal = pending.unlock;
+        setTimeout(() => setUnlockAnimal(animal), 500);
+      }
+    }
+    // 让带延迟的尾星也飞完再移除覆盖层，避免被截断
+    setTimeout(() => setBurst(null), 400);
+  }, []);
 
   const completedCount = tasks.filter((t) => completedIds.includes(t.id)).length;
   const { nextAnimal, progressToNext } = getUnlockedAnimals(childPoints.total);
@@ -173,13 +250,14 @@ export default function ChildTaskScreen() {
   if (!selectedChild) {
     return (
       <LinearGradient colors={CHILD_NIGHT_GRADIENT.colors as [string, string, string]} style={styles.center}>
-        <Text style={styles.noChild}>⭐ 请先在家长模式选择小朋友</Text>
+        <Ionicons name={APP_ICONS.info} size={28} color="rgba(255,255,255,0.8)" />
+        <Text style={styles.noChild}>请先在家长模式选择小朋友</Text>
       </LinearGradient>
     );
   }
 
   return (
-    <View style={styles.container}>
+    <View style={styles.container} ref={containerRef} collapsable={false}>
       {/* 星空背景渐变 */}
       <LinearGradient
         colors={CHILD_NIGHT_GRADIENT.colors as [string, string, string]}
@@ -206,11 +284,12 @@ export default function ChildTaskScreen() {
           style={styles.pointsCard}
         >
           <View style={styles.dateRow}>
-            <Text style={styles.dateText}>📅 {dateDisplay}</Text>
+            <Ionicons name={APP_ICONS.calendar} size={13} color="rgba(255,255,255,0.9)" />
+            <Text style={styles.dateText}>{dateDisplay}</Text>
           </View>
-          <View style={styles.starsRow}>
-            <Text style={styles.starIcon}>⭐</Text>
-            <Text style={styles.pointsValue}>{childPoints.current}</Text>
+          <View style={styles.starsRow} ref={pointsCardRef} collapsable={false}>
+            <Text style={styles.starIcon}>{POINTS_MARK}</Text>
+            <AnimatedNumber value={childPoints.current} style={styles.pointsValue} duration={700} />
           </View>
           <Text style={styles.pointsLabel}>我的星星</Text>
           <View style={styles.pointsDetail}>
@@ -223,7 +302,7 @@ export default function ChildTaskScreen() {
           <View style={styles.progressSection}>
             <View style={styles.progressHeader}>
               <View style={styles.nextAnimalInfo}>
-                <Text style={styles.nextAnimalEmoji}>{nextAnimal.emoji}</Text>
+                <VisualIcon spec={getAnimalVisual(nextAnimal)} size={34} />
                 <View>
                   <Text style={styles.nextAnimalName}>下一个朋友</Text>
                   <Text style={styles.nextAnimalLabel}>{nextAnimal.name}</Text>
@@ -231,23 +310,21 @@ export default function ChildTaskScreen() {
               </View>
               <Text style={styles.progressPct}>{progressToNext}%</Text>
             </View>
-            <View style={styles.progressBarBg}>
-              <LinearGradient
-                colors={['#7C5CFC', '#F0ABFC']}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 0 }}
-                style={[styles.progressBarFill, { width: `${progressToNext}%` as any }]}
-              />
-            </View>
+            <GlowProgress
+              progress={progressToNext / 100}
+              height={12}
+              color="#7C5CFC"
+              trackColor="rgba(255,255,255,0.15)"
+            />
             <Text style={styles.progressHint}>
-              还需 {nextAnimal.unlockPoints - childPoints.total} 颗星就能见到 {nextAnimal.name} 啦！
+              还需 {Math.max(0, nextAnimal.unlockPoints - childPoints.total)} 颗星就能见到 {nextAnimal.name} 啦！
             </Text>
           </View>
         )}
 
         {/* 今日任务标题 */}
         <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>📝 今日任务</Text>
+          <Text style={styles.sectionTitle}>今日任务</Text>
           <View style={styles.taskCounter}>
             <Text style={styles.counterText}>{completedCount}/{tasks.length}</Text>
           </View>
@@ -255,36 +332,38 @@ export default function ChildTaskScreen() {
 
         {/* 全部完成庆祝 */}
         {allDone && (
-          <View style={styles.allDoneCard}>
-            <Text style={styles.allDoneEmoji}>🎉</Text>
+          <Animated.View entering={ZoomIn.springify().damping(12)} style={styles.allDoneCard}>
+            <Ionicons name={APP_ICONS.checkDone} size={40} color={COLORS.accent} />
             <Text style={styles.allDoneTitle}>太棒啦！全部完成！</Text>
             <Text style={styles.allDoneDesc}>你是今天的小超人！</Text>
-          </View>
+          </Animated.View>
         )}
 
         {/* 任务列表 */}
         {tasks.length === 0 ? (
           <View style={styles.emptyCard}>
-            <Text style={styles.emptyEmoji}>⭐</Text>
+            <Ionicons name={APP_ICONS.tabStar} size={44} color={COLORS.accent} />
             <Text style={styles.emptyText}>爸爸妈妈还没设置任务哦</Text>
             <Text style={styles.emptyDesc}>让他们帮你添加一些有趣的事情吧！</Text>
           </View>
         ) : (
-          tasks.map((task, index) => {
-            const done = completedIds.includes(task.id);
-            return (
-              <CheckTaskCard
-                key={task.id}
-                task={task}
-                index={index}
-                done={done}
-                onPress={handleCompleteTask}
-              />
-            );
-          })
+          tasks.map((task, index) => (
+            <TaskCard
+              key={task.id}
+              task={task}
+              index={index}
+              done={completedIds.includes(task.id)}
+              iconBg={ICON_COLORS[index % ICON_COLORS.length]}
+              onComplete={handleCompleteTask}
+              measureRef={(el) => { taskCardRefs.current[task.id] = el; }}
+            />
+          ))
         )}
         <View style={{ height: SPACING.xxl }} />
       </ScrollView>
+
+      {/* 星星飞行覆盖层：完成任务后星星从卡片飞向积分卡（不拦截触摸） */}
+      <FlyingStars burst={burst} onFinished={handleBurstFinished} />
 
       <UnlockModal
         visible={!!unlockAnimal}
@@ -298,7 +377,7 @@ export default function ChildTaskScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   scroll: { padding: SPACING.md },
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: SPACING.sm },
   noChild: { color: 'rgba(255,255,255,0.8)', fontSize: FONTS.regular },
 
   // 积分卡片
@@ -314,6 +393,9 @@ const styles = StyleSheet.create({
     elevation: 8,
   },
   dateRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
     alignSelf: 'flex-start',
     backgroundColor: 'rgba(255,255,255,0.2)',
     paddingHorizontal: SPACING.sm,
@@ -323,7 +405,8 @@ const styles = StyleSheet.create({
   },
   dateText: { fontSize: FONTS.tiny, color: 'rgba(255,255,255,0.9)', fontWeight: '600' },
   starsRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 4 },
-  starIcon: { fontSize: 40, marginRight: SPACING.sm },
+  // 货币符号用文字星形 ★（可着色、全平台一致），不再用彩色 emoji ⭐
+  starIcon: { fontSize: 40, color: COLORS.accent, marginRight: SPACING.sm },
   pointsValue: { fontSize: FONTS.display, fontWeight: '800', color: '#FFFFFF' },
   pointsLabel: { fontSize: FONTS.regular, color: 'rgba(255,255,255,0.95)', fontWeight: '700' },
   pointsDetail: { marginTop: SPACING.sm },
@@ -344,17 +427,6 @@ const styles = StyleSheet.create({
   nextAnimalName: { fontSize: FONTS.small, color: 'rgba(255,255,255,0.6)' },
   nextAnimalLabel: { fontSize: FONTS.regular, fontWeight: '700', color: '#FFFFFF' },
   progressPct: { fontSize: FONTS.large, fontWeight: '800', color: COLORS.accent },
-  progressBarBg: {
-    height: 12,
-    backgroundColor: 'rgba(255,255,255,0.15)',
-    borderRadius: RADIUS.full,
-    overflow: 'hidden',
-    marginBottom: SPACING.xs,
-  },
-  progressBarFill: {
-    height: '100%',
-    borderRadius: RADIUS.full,
-  },
   progressHint: { fontSize: FONTS.small, color: 'rgba(255,255,255,0.7)', textAlign: 'center' },
 
   // 任务标题

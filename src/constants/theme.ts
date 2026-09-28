@@ -18,17 +18,6 @@ export const COLORS = {
   danger: '#FF6B6B',          // 柔和红
   info: '#A78BFA',            // 薰衣草紫
 
-  // 童真配色 - 彩虹系列
-  rainbow: {
-    red: '#FF6B6B',
-    orange: '#FFB347',
-    yellow: '#FFD93D',
-    green: '#6EE7B7',
-    blue: '#7C5CFC',
-    purple: '#A29BFE',
-    pink: '#F472B6',
-  },
-
   // 中性色
   white: '#FFFFFF',
   background: '#FAF5FF',      // 薰衣草白（家长模式背景）
@@ -70,6 +59,13 @@ export const FONTS = {
   title: 26,
   heading: 32,
   display: 40,
+
+  // 语义别名：供图鉴 / 海洋页等新组件按「层级」取用，
+  // 避免每处都硬编码字号，也方便后续统一调整排版节奏。
+  h1: 30, // 大标题（动物名）
+  h2: 24, // 区块标题（页面标题）
+  h3: 20, // 小标题（数值 / 卡片标题）
+  body: 16, // 正文 / 按钮文字
 };
 
 // 更大圆角 - 更柔和
@@ -124,11 +120,4 @@ export const SCORE_GRADIENT = {
   colors: ['#7C5CFC', '#A78BFA', '#F0ABFC'],
   start: { x: 0, y: 0 },
   end: { x: 1, y: 1 },
-};
-
-// 旧版渐变（兼容保留）
-export const CHILD_GRADIENT = {
-  colors: ['#1E1B4B', '#312E81', '#4C1D95'],
-  start: { x: 0, y: 0 },
-  end: { x: 0.3, y: 1 },
 };

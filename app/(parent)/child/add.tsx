@@ -6,16 +6,18 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  Alert,
 } from 'react-native';
 import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import { useAuthStore } from '../../../src/store/authStore';
 import { useChildStore } from '../../../src/store/childStore';
 import { addChild } from '../../../src/services/childService';
 import { addTask } from '../../../src/services/taskService';
 import { Avatar } from '../../../src/components/common/Avatar';
 import { Button } from '../../../src/components/common/Button';
+import { APP_ICONS } from '../../../src/constants/icons';
+import { notify, notifyError } from '../../../src/utils/dialog';
 import { COLORS, FONTS, SPACING, RADIUS, AVATAR_COLORS } from '../../../src/constants/theme';
 import { DEFAULT_TASKS } from '../../../src/constants/defaults';
 
@@ -30,7 +32,7 @@ export default function AddChildScreen() {
   async function handleAdd() {
     if (!user) return;
     if (!name.trim()) {
-      Alert.alert('提示', '请输入孩子的名字');
+      notify('提示', '请输入孩子的名字');
       return;
     }
     setLoading(true);
@@ -41,13 +43,13 @@ export default function AddChildScreen() {
       // 添加默认任务
       if (addDefaultTasks) {
         for (const task of DEFAULT_TASKS) {
-          await addTask(child.id, task.name, task.points);
+          await addTask(child.id, task.name, task.points, task.icon);
         }
       }
 
       router.back();
     } catch (e: any) {
-      Alert.alert('添加失败', e.message);
+      notifyError(e.message, '添加失败');
     } finally {
       setLoading(false);
     }
@@ -57,11 +59,18 @@ export default function AddChildScreen() {
     <SafeAreaView style={styles.safe}>
       <ScrollView contentContainerStyle={styles.container}>
         <View style={styles.header}>
-          <TouchableOpacity onPress={() => router.back()}>
-            <Text style={styles.backBtn}>‹ 返回</Text>
+          <TouchableOpacity
+            onPress={() => router.back()}
+            accessibilityRole="button"
+            accessibilityLabel="返回"
+          >
+            <View style={styles.backBtnRow}>
+              <Ionicons name={APP_ICONS.back} size={20} color={COLORS.primary} />
+              <Text style={styles.backBtn}>返回</Text>
+            </View>
           </TouchableOpacity>
           <Text style={styles.title}>添加小朋友</Text>
-          <View style={{ width: 48 }} />
+          <View style={{ width: 64 }} />
         </View>
 
         {/* 预览头像 */}
@@ -107,7 +116,9 @@ export default function AddChildScreen() {
           onPress={() => setAddDefaultTasks(!addDefaultTasks)}
         >
           <View style={[styles.checkbox, addDefaultTasks ? styles.checkboxChecked : null]}>
-            {addDefaultTasks && <Text style={styles.checkmark}>✓</Text>}
+            {addDefaultTasks && (
+              <Ionicons name="checkmark" size={18} color={COLORS.white} />
+            )}
           </View>
           <View style={styles.optionContent}>
             <Text style={styles.optionTitle}>添加推荐任务</Text>
@@ -138,7 +149,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginBottom: SPACING.lg,
   },
-  backBtn: { color: COLORS.primary, fontSize: FONTS.large, padding: 4 },
+  backBtnRow: { flexDirection: 'row', alignItems: 'center', gap: 2, padding: 4 },
+  backBtn: { color: COLORS.primary, fontSize: FONTS.regular },
   title: { fontSize: FONTS.title, fontWeight: '700', color: COLORS.textPrimary },
   previewSection: { alignItems: 'center', marginBottom: SPACING.xl },
   previewName: { fontSize: FONTS.large, fontWeight: '600', color: COLORS.textPrimary, marginTop: SPACING.sm },

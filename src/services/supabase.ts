@@ -16,6 +16,55 @@ if (!supabaseUrl || supabaseUrl === 'https://your-project-id.supabase.co') {
   console.warn('[Supabase] 请在 .env 文件中配置真实的 SUPABASE_URL 和 SUPABASE_ANON_KEY');
 }
 
+// ---------------------------------------------------------------------------
+// 会话自愈
+//
+// Supabase 平台侧存在已知事故：部分刚刷新的 JWT 会被网关拒绝（HTTP 401）。
+// 发生时不加处理的话，App 会一直 401，界面停在空数据/白屏，只能手动杀进程重登。
+// 这里在数据请求被 401 时主动刷新一次会话并重试；仍然失败则视为会话失效，
+// 通知上层（AuthGuard）清理会话并引导重新登录。
+// ---------------------------------------------------------------------------
+type InvalidSessionHandler = () => void;
+let invalidSessionHandler: InvalidSessionHandler | null = null;
+
+/** 注册「会话已失效」回调，由 AuthGuard 在启动时调用 */
+export function onSessionInvalidated(handler: InvalidSessionHandler): void {
+  invalidSessionHandler = handler;
+}
+
+const baseFetch = globalThis.fetch.bind(globalThis);
+
+const guardedFetch: typeof globalThis.fetch = async (input, init) => {
+  const url =
+    typeof input === 'string' ? input : input instanceof URL ? input.href : String(input.url);
+  const isDataRequest = url.includes('/rest/v1/');
+
+  let response = await baseFetch(input as RequestInfo, init);
+
+  if (isDataRequest && response.status === 401) {
+    try {
+      const { error } = await supabase.auth.refreshSession();
+      if (!error) {
+        // 拿到新 token 后重试一次原请求
+        response = await baseFetch(input as RequestInfo, init);
+      }
+    } catch {
+      // 刷新失败按会话失效处理
+    }
+
+    if (response.status === 401) {
+      console.warn('[Supabase] 会话失效（401），将引导重新登录');
+      try {
+        invalidSessionHandler?.();
+      } catch (e) {
+        console.warn('[Supabase] 会话失效回调出错：', e);
+      }
+    }
+  }
+
+  return response;
+};
+
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   auth: {
     storage: AsyncStorage,
@@ -23,14 +72,18 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
     persistSession: true,
     detectSessionInUrl: false,
   },
+  global: {
+    fetch: guardedFetch,
+  },
 });
 
 // 数据库表类型定义
 export type Database = {
+  // 注意：pin_code 的客户端读取权限已被收回（见迁移 004），
+  // 客户端只能通过 set_pin / verify_pin / pin_status RPC 访问
   profiles: {
     id: string;
     email: string | null;
-    pin_code: string | null;
     created_at: string;
     updated_at: string;
   };
@@ -49,6 +102,8 @@ export type Database = {
     child_id: string;
     name: string;
     points: number;
+    // 家长显式指定的图标（emoji 字形）；为空时客户端按名称推断
+    icon: string | null;
     is_active: boolean;
     sort_order: number;
     created_at: string;
@@ -67,6 +122,10 @@ export type Database = {
     name: string;
     points_cost: number;
     stock: number;
+    // 家长显式指定的图标（emoji 字形）；为空时客户端按名称推断
+    icon: string | null;
+    // 开启后孩子申请即生效，跳过家长确认
+    auto_confirm: boolean;
     is_active: boolean;
     created_at: string;
   };
@@ -77,6 +136,8 @@ export type Database = {
     reward_name: string;
     points_spent: number;
     status: 'pending' | 'confirmed' | 'cancelled';
+    // true 表示积分与库存在「申请时」已被 request_redemption 预占
+    points_reserved: boolean;
     redeemed_at: string;
     confirmed_at: string | null;
   };

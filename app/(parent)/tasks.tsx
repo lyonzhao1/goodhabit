@@ -5,12 +5,12 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  Alert,
   Modal,
   TextInput,
   RefreshControl,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import { useAuthStore } from '../../src/store/authStore';
 import { useChildStore } from '../../src/store/childStore';
 import { getChildren } from '../../src/services/childService';
@@ -18,27 +18,21 @@ import { getTasks, addTask, updateTask, deleteTask } from '../../src/services/ta
 import { adjustPoints } from '../../src/services/pointService';
 import { Avatar } from '../../src/components/common/Avatar';
 import { Button } from '../../src/components/common/Button';
+import VisualIcon from '../../src/components/common/VisualIcon';
+import IconPicker from '../../src/components/common/IconPicker';
 import { DEFAULT_TASKS } from '../../src/constants/defaults';
+import {
+  APP_ICONS,
+  POINTS_MARK,
+  TASK_ICON_CHOICES,
+  resolveTaskVisual,
+} from '../../src/constants/icons';
+import { notify, notifyError, confirmAction } from '../../src/utils/dialog';
 import { COLORS, FONTS, SPACING, RADIUS } from '../../src/constants/theme';
 import { Database } from '../../src/services/supabase';
 
 type Task = Database['tasks'];
 type Child = Database['children'];
-
-// 任务图标映射
-const TASK_ICONS: Record<string, string> = {
-  '刷牙': '🪥', '洗脸': '🧼', '洗澡': '🛁', '吃饭': '🍽️',
-  '做作业': '📚', '阅读': '📖', '看书': '📖', '整理': '🧹',
-  '收拾玩具': '🧸', '运动': '⚽', '练琴': '🎹', '画画': '🎨',
-  '早睡': '🌙', '起床': '☀️', '喝水': '💧', '家务': '🧹',
-};
-
-function getTaskIcon(name: string): string {
-  for (const key of Object.keys(TASK_ICONS)) {
-    if (name.includes(key)) return TASK_ICONS[key];
-  }
-  return '⭐';
-}
 
 export default function ParentTasksScreen() {
   const { user } = useAuthStore();
@@ -58,6 +52,7 @@ export default function ParentTasksScreen() {
   const [addTaskModal, setAddTaskModal] = useState(false);
   const [newTaskName, setNewTaskName] = useState('');
   const [newTaskPoints, setNewTaskPoints] = useState('10');
+  const [newTaskIcon, setNewTaskIcon] = useState('');
   const [taskLoading, setTaskLoading] = useState(false);
 
   // 编辑任务弹窗
@@ -65,6 +60,7 @@ export default function ParentTasksScreen() {
   const [editTaskId, setEditTaskId] = useState('');
   const [editTaskName, setEditTaskName] = useState('');
   const [editTaskPoints, setEditTaskPoints] = useState('');
+  const [editTaskIcon, setEditTaskIcon] = useState('');
   const [editLoading, setEditLoading] = useState(false);
 
   const selectedChild = children.find((c) => c.id === selectedChildId) ?? null;
@@ -78,7 +74,7 @@ export default function ParentTasksScreen() {
         setSelectedChildId(kids[0].id);
       }
     } catch (e: any) {
-      Alert.alert('加载失败', e.message);
+      notifyError(e.message, '加载失败');
     }
   }
 
@@ -88,7 +84,7 @@ export default function ParentTasksScreen() {
       const tasks = await getTasks(selectedChildId);
       setChildTasks(tasks);
     } catch (e: any) {
-      Alert.alert('加载失败', e.message);
+      notifyError(e.message, '加载失败');
     }
   }
 
@@ -108,50 +104,46 @@ export default function ParentTasksScreen() {
     const existingNames = new Set(childTasks.map((t) => t.name));
     const toAdd = DEFAULT_TASKS.filter((t) => !existingNames.has(t.name));
     if (toAdd.length === 0) {
-      Alert.alert('提示', `${selectedChild.name} 的默认任务已经全部添加过了`);
+      notify('提示', `${selectedChild.name} 的默认任务已经全部添加过了`);
       return;
     }
-    Alert.alert(
-      '添加推荐任务',
-      `将为「${selectedChild.name}」添加 ${toAdd.length} 个推荐任务，确定吗？`,
-      [
-        { text: '取消', style: 'cancel' },
-        {
-          text: '添加',
-          onPress: async () => {
-            setAddingDefaults(true);
-            try {
-              for (const t of toAdd) {
-                await addTask(selectedChildId, t.name, t.points);
-              }
-              await loadTasks();
-              Alert.alert('添加成功 🎉', `已为${selectedChild.name}添加 ${toAdd.length} 个任务`);
-            } catch (e: any) {
-              Alert.alert('添加失败', e.message);
-            } finally {
-              setAddingDefaults(false);
-            }
-          },
-        },
-      ]
-    );
+    confirmAction({
+      title: '添加推荐任务',
+      message: `将为「${selectedChild.name}」添加 ${toAdd.length} 个推荐任务，确定吗？`,
+      confirmText: '添加',
+      onConfirm: async () => {
+        setAddingDefaults(true);
+        try {
+          for (const t of toAdd) {
+            await addTask(selectedChildId, t.name, t.points, t.icon);
+          }
+          await loadTasks();
+          notify('添加成功', `已为${selectedChild.name}添加 ${toAdd.length} 个任务`);
+        } catch (e: any) {
+          notifyError(e.message, '添加失败');
+        } finally {
+          setAddingDefaults(false);
+        }
+      },
+    });
   }
 
   // 添加自定义任务
   async function handleAddTask() {
     if (!selectedChildId) return;
     const pts = parseInt(newTaskPoints, 10);
-    if (!newTaskName.trim()) { Alert.alert('提示', '请输入任务名称'); return; }
-    if (isNaN(pts) || pts < 1) { Alert.alert('提示', '积分必须大于0'); return; }
+    if (!newTaskName.trim()) { notify('提示', '请输入任务名称'); return; }
+    if (isNaN(pts) || pts < 1) { notify('提示', '积分必须大于0'); return; }
     setTaskLoading(true);
     try {
-      await addTask(selectedChildId, newTaskName.trim(), pts);
+      await addTask(selectedChildId, newTaskName.trim(), pts, newTaskIcon || null);
       setAddTaskModal(false);
       setNewTaskName('');
       setNewTaskPoints('10');
+      setNewTaskIcon('');
       await loadTasks();
     } catch (e: any) {
-      Alert.alert('添加失败', e.message);
+      notifyError(e.message, '添加失败');
     } finally {
       setTaskLoading(false);
     }
@@ -162,23 +154,29 @@ export default function ParentTasksScreen() {
     setEditTaskId(task.id);
     setEditTaskName(task.name);
     setEditTaskPoints(String(task.points));
+    setEditTaskIcon(task.icon ?? '');
     setEditModal(true);
   }
 
   // 保存编辑
   async function handleEditTask() {
     const pts = parseInt(editTaskPoints, 10);
-    if (!editTaskName.trim()) { Alert.alert('提示', '请输入任务名称'); return; }
-    if (isNaN(pts) || pts < 1) { Alert.alert('提示', '积分必须大于0'); return; }
+    if (!editTaskName.trim()) { notify('提示', '请输入任务名称'); return; }
+    if (isNaN(pts) || pts < 1) { notify('提示', '积分必须大于0'); return; }
     setEditLoading(true);
     try {
-      await updateTask(editTaskId, { name: editTaskName.trim(), points: pts });
+      const patch = {
+        name: editTaskName.trim(),
+        points: pts,
+        icon: editTaskIcon || null,
+      };
+      await updateTask(editTaskId, patch);
       setChildTasks((prev) =>
-        prev.map((t) => t.id === editTaskId ? { ...t, name: editTaskName.trim(), points: pts } : t)
+        prev.map((t) => (t.id === editTaskId ? { ...t, ...patch } : t))
       );
       setEditModal(false);
     } catch (e: any) {
-      Alert.alert('保存失败', e.message);
+      notifyError(e.message, '保存失败');
     } finally {
       setEditLoading(false);
     }
@@ -190,21 +188,26 @@ export default function ParentTasksScreen() {
       await updateTask(task.id, { is_active: !task.is_active });
       setChildTasks((prev) => prev.map((t) => t.id === task.id ? { ...t, is_active: !t.is_active } : t));
     } catch (e: any) {
-      Alert.alert('操作失败', e.message);
+      notifyError(e.message, '操作失败');
     }
   }
 
   // 删除任务
   async function handleDeleteTask(taskId: string) {
-    Alert.alert('删除任务', '确定删除这个任务吗？', [
-      { text: '取消', style: 'cancel' },
-      {
-        text: '删除', style: 'destructive', onPress: async () => {
+    confirmAction({
+      title: '删除任务',
+      message: '确定删除这个任务吗？',
+      confirmText: '删除',
+      destructive: true,
+      onConfirm: async () => {
+        try {
           await deleteTask(taskId);
           setChildTasks((prev) => prev.filter((t) => t.id !== taskId));
-        },
+        } catch (e: any) {
+          notifyError(e.message, '删除失败');
+        }
       },
-    ]);
+    });
   }
 
   // 手动调整积分
@@ -212,15 +215,15 @@ export default function ParentTasksScreen() {
     if (!selectedChildId || !user || !selectedChild) return;
     const pts = parseInt(adjustPoints_, 10);
     if (isNaN(pts) || pts === 0) {
-      Alert.alert('提示', '请输入有效的积分数（正数加分，负数减分）');
+      notify('提示', '请输入有效的积分数（正数加分，负数减分）');
       return;
     }
     // 减分前检查余额是否足够
     if (pts < 0 && selectedChild.current_points + pts < 0) {
-      Alert.alert('积分不足', `${selectedChild.name} 当前只有 ${selectedChild.current_points} 颗星，无法扣除 ${Math.abs(pts)} 颗`);
+      notify('积分不足', `${selectedChild.name} 当前只有 ${selectedChild.current_points} 颗星，无法扣除 ${Math.abs(pts)} 颗`);
       return;
     }
-    if (!adjustReason.trim()) { Alert.alert('提示', '请填写调整原因'); return; }
+    if (!adjustReason.trim()) { notify('提示', '请填写调整原因'); return; }
     setAdjustLoading(true);
     try {
       await adjustPoints(selectedChildId, user.id, pts, adjustReason.trim());
@@ -228,9 +231,9 @@ export default function ParentTasksScreen() {
       setAdjustPoints_('');
       setAdjustReason('');
       await loadData();
-      Alert.alert('调整成功', `已${pts > 0 ? '奖励' : '扣除'} ${Math.abs(pts)} 颗星星`);
+      notify('调整成功', `已${pts > 0 ? '奖励' : '扣除'} ${Math.abs(pts)} 颗星星`);
     } catch (e: any) {
-      Alert.alert('调整失败', e.message);
+      notifyError(e.message, '调整失败');
     } finally {
       setAdjustLoading(false);
     }
@@ -242,11 +245,11 @@ export default function ParentTasksScreen() {
         contentContainerStyle={styles.container}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />}
       >
-        <Text style={styles.pageTitle}>📝 任务管理</Text>
+        <Text style={styles.pageTitle}>任务管理</Text>
 
         {/* 每日刷新说明 */}
         <View style={styles.infoBanner}>
-          <Text style={styles.infoEmoji}>🔄</Text>
+          <Ionicons name={APP_ICONS.refresh} size={20} color={COLORS.info} />
           <Text style={styles.infoText}>
             任务每天自动刷新，小朋友每天可以重新完成获取积分
           </Text>
@@ -272,7 +275,7 @@ export default function ParentTasksScreen() {
 
         {children.length === 0 && (
           <View style={styles.emptySection}>
-            <Text style={styles.emptyEmoji}>👶</Text>
+            <Ionicons name={APP_ICONS.tabChildren} size={40} color={COLORS.textMuted} />
             <Text style={styles.emptyText}>请先在「宝贝列表」添加小朋友</Text>
           </View>
         )}
@@ -282,25 +285,33 @@ export default function ParentTasksScreen() {
             {/* 孩子积分概览 */}
             <View style={styles.pointsOverview}>
               <View style={styles.pointsItem}>
-                <Text style={styles.pointsLabel}>可用积分</Text>
-                <Text style={styles.pointsValue}>⭐ {selectedChild.current_points}</Text>
+                <Text style={styles.pointsLabel}>可用星星</Text>
+                <Text style={styles.pointsValue}>
+                  {POINTS_MARK} {selectedChild.current_points}
+                </Text>
               </View>
               <View style={styles.pointsDivider} />
               <View style={styles.pointsItem}>
-                <Text style={styles.pointsLabel}>累计积分</Text>
+                <Text style={styles.pointsLabel}>累计星星</Text>
                 <Text style={[styles.pointsValue, { color: COLORS.primary }]}>
                   {selectedChild.total_points}
                 </Text>
               </View>
-              <TouchableOpacity style={styles.adjustBtn} onPress={() => setAdjustModal(true)}>
-                <Text style={styles.adjustBtnText}>✏️ 调整</Text>
+              <TouchableOpacity
+                style={styles.adjustBtn}
+                onPress={() => setAdjustModal(true)}
+                accessibilityRole="button"
+                accessibilityLabel="手动调整星星"
+              >
+                <Ionicons name={APP_ICONS.edit} size={15} color={COLORS.textPrimary} />
+                <Text style={styles.adjustBtnText}>调整</Text>
               </TouchableOpacity>
             </View>
 
             {/* 推荐任务模板 */}
             <View style={styles.section}>
               <View style={styles.sectionHeader}>
-                <Text style={styles.sectionTitle}>🎯 推荐任务模板</Text>
+                <Text style={styles.sectionTitle}>推荐任务模板</Text>
                 <TouchableOpacity
                   style={styles.addDefaultsBtn}
                   onPress={handleAddDefaults}
@@ -316,10 +327,12 @@ export default function ParentTasksScreen() {
                   const alreadyAdded = childTasks.some((ct) => ct.name === t.name);
                   return (
                     <View key={i} style={[styles.templateChip, alreadyAdded && styles.templateChipAdded]}>
-                      <Text style={styles.templateIcon}>{t.icon}</Text>
+                      <VisualIcon spec={{ emoji: t.icon }} size={16} />
                       <Text style={styles.templateName}>{t.name}</Text>
                       <Text style={styles.templatePts}>+{t.points}</Text>
-                      {alreadyAdded && <Text style={styles.templateCheck}>✅</Text>}
+                      {alreadyAdded && (
+                        <Ionicons name={APP_ICONS.check} size={13} color={COLORS.success} />
+                      )}
                     </View>
                   );
                 })}
@@ -339,34 +352,52 @@ export default function ParentTasksScreen() {
 
               {childTasks.length === 0 ? (
                 <View style={styles.emptyTasks}>
-                  <Text style={styles.emptyTasksEmoji}>📋</Text>
+                  <Ionicons name={APP_ICONS.tabTasks} size={34} color={COLORS.textMuted} />
                   <Text style={styles.emptyTasksText}>还没有任务</Text>
-                  <Text style={styles.emptyTasksDesc}>点击上方「一键添加」或「+ 自定义」</Text>
+                  <Text style={styles.emptyTasksDesc}>点击上方「一键添加」或「自定义」</Text>
                 </View>
               ) : (
                 childTasks.map((task) => (
                   <View key={task.id} style={[styles.taskRow, !task.is_active && styles.taskRowInactive]}>
                     <View style={styles.taskIconWrap}>
-                      <Text style={styles.taskIcon}>{getTaskIcon(task.name)}</Text>
+                      <VisualIcon
+                        spec={resolveTaskVisual(task.name, task.icon)}
+                        size={22}
+                        color={COLORS.primary}
+                      />
                     </View>
                     <View style={styles.taskInfo}>
                       <Text style={[styles.taskName, !task.is_active && styles.taskNameOff]}>
                         {task.name}
                       </Text>
-                      <Text style={styles.taskPts}>+{task.points} ⭐</Text>
+                      <Text style={styles.taskPts}>
+                        +{task.points} {POINTS_MARK}
+                      </Text>
                     </View>
                     <View style={styles.taskActions}>
-                      <TouchableOpacity style={styles.editBtn} onPress={() => openEdit(task)}>
-                        <Text style={styles.editBtnText}>✏️</Text>
+                      <TouchableOpacity
+                        style={styles.iconBtn}
+                        onPress={() => openEdit(task)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`编辑任务 ${task.name}`}
+                      >
+                        <Ionicons name={APP_ICONS.edit} size={16} color={COLORS.textSecondary} />
                       </TouchableOpacity>
                       <TouchableOpacity
                         style={[styles.toggleBtn, task.is_active ? styles.toggleOn : styles.toggleOff]}
                         onPress={() => handleToggle(task)}
+                        accessibilityRole="button"
+                        accessibilityLabel={task.is_active ? '停用任务' : '启用任务'}
                       >
                         <Text style={styles.toggleText}>{task.is_active ? '启用' : '关闭'}</Text>
                       </TouchableOpacity>
-                      <TouchableOpacity onPress={() => handleDeleteTask(task.id)}>
-                        <Text style={styles.deleteBtn}>🗑</Text>
+                      <TouchableOpacity
+                        style={styles.iconBtn}
+                        onPress={() => handleDeleteTask(task.id)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`删除任务 ${task.name}`}
+                      >
+                        <Ionicons name={APP_ICONS.remove} size={16} color={COLORS.danger} />
                       </TouchableOpacity>
                     </View>
                   </View>
@@ -381,11 +412,11 @@ export default function ParentTasksScreen() {
       <Modal visible={adjustModal} transparent animationType="slide">
         <View style={styles.modalOverlay}>
           <View style={styles.modalBox}>
-            <Text style={styles.modalTitle}>✏️ 手动调整积分</Text>
+            <Text style={styles.modalTitle}>手动调整星星</Text>
             <Text style={styles.modalHint}>
               正数加分（如 10），负数减分（如 -5）
             </Text>
-            <Text style={styles.modalLabel}>积分数量</Text>
+            <Text style={styles.modalLabel}>星星数量</Text>
             <TextInput
               style={styles.modalInput}
               value={adjustPoints_}
@@ -433,6 +464,11 @@ export default function ParentTasksScreen() {
               placeholderTextColor={COLORS.textMuted}
               keyboardType="number-pad"
             />
+            <IconPicker
+              choices={TASK_ICON_CHOICES}
+              value={newTaskIcon}
+              onChange={setNewTaskIcon}
+            />
             <View style={styles.modalBtns}>
               <Button title="取消" onPress={() => setAddTaskModal(false)} variant="ghost" style={{ flex: 1 }} />
               <Button title="添加" onPress={handleAddTask} loading={taskLoading} style={{ flex: 1 }} />
@@ -445,7 +481,7 @@ export default function ParentTasksScreen() {
       <Modal visible={editModal} transparent animationType="slide">
         <View style={styles.modalOverlay}>
           <View style={styles.modalBox}>
-            <Text style={styles.modalTitle}>✏️ 编辑任务</Text>
+            <Text style={styles.modalTitle}>编辑任务</Text>
             <Text style={styles.modalLabel}>任务名称</Text>
             <TextInput
               style={styles.modalInput}
@@ -462,6 +498,11 @@ export default function ParentTasksScreen() {
               placeholder="积分"
               placeholderTextColor={COLORS.textMuted}
               keyboardType="number-pad"
+            />
+            <IconPicker
+              choices={TASK_ICON_CHOICES}
+              value={editTaskIcon}
+              onChange={setEditTaskIcon}
             />
             <View style={styles.modalBtns}>
               <Button title="取消" onPress={() => setEditModal(false)} variant="ghost" style={{ flex: 1 }} />
@@ -534,6 +575,9 @@ const styles = StyleSheet.create({
   pointsValue: { fontSize: FONTS.large, fontWeight: '800', color: COLORS.accent, marginTop: 2 },
   pointsDivider: { width: 1, height: 36, backgroundColor: COLORS.border },
   adjustBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
     backgroundColor: COLORS.accent,
     paddingHorizontal: SPACING.md,
     paddingVertical: SPACING.sm,
@@ -624,14 +668,20 @@ const styles = StyleSheet.create({
   taskName: { fontSize: FONTS.regular, fontWeight: '600', color: COLORS.textPrimary },
   taskNameOff: { color: COLORS.textMuted, textDecorationLine: 'line-through' },
   taskPts: { fontSize: FONTS.small, fontWeight: '700', color: COLORS.accent, marginTop: 1 },
-  taskActions: { alignItems: 'flex-end', gap: SPACING.xs },
-  editBtn: { padding: 2 },
-  editBtnText: { fontSize: 16 },
-  toggleBtn: { borderRadius: RADIUS.full, paddingHorizontal: SPACING.sm, paddingVertical: 3 },
+  taskActions: { alignItems: 'center', gap: SPACING.xs },
+  // 图标按钮统一 32x32 触控区，避免只包住 emoji 字形导致误触
+  iconBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: COLORS.background,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  toggleBtn: { borderRadius: RADIUS.full, paddingHorizontal: SPACING.sm, paddingVertical: 4 },
   toggleOn: { backgroundColor: COLORS.success + '25' },
   toggleOff: { backgroundColor: COLORS.disabled },
   toggleText: { fontSize: 11, fontWeight: '600', color: COLORS.textSecondary },
-  deleteBtn: { fontSize: 18, padding: 2 },
 
   // 弹窗通用
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
