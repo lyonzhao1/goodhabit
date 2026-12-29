@@ -20,8 +20,8 @@ import { APP_ICONS, type AppIconKey } from '../../src/constants/icons';
 import { useModeStore } from '../../src/store/modeStore';
 import { StatusBar } from 'expo-status-bar';
 
-/** 长按多久才退出：孩子随手一拍（<0.7 秒）不会触发 */
-const EXIT_HOLD_MS = 700;
+/** 长按多久才退出：1.5 秒，孩子随手一拍或短暂按住都不会触发 */
+const EXIT_HOLD_MS = 1500;
 
 /**
  * 退出儿童模式 = 长按 0.7 秒，按钮内部有进度填充反馈。
@@ -54,11 +54,12 @@ function LongPressExit() {
       }}
       style={styles.headerBtn}
       accessibilityRole="button"
-      accessibilityLabel="长按 0.7 秒返回家长模式"
+      accessibilityLabel="长按 1.5 秒返回家长模式"
     >
       <Animated.View style={[styles.headerBtnFill, fillStyle]} pointerEvents="none" />
       <Ionicons name={APP_ICONS.lock} size={14} color="rgba(255,255,255,0.85)" />
-      <Text style={styles.headerBtnText}>长按回家长</Text>
+      {/* 文案不自解释按法：家长知道长按，孩子看不懂也模仿不出 */}
+      <Text style={styles.headerBtnText}>家长</Text>
     </Pressable>
   );
 }

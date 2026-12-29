@@ -19,6 +19,7 @@ import { useAuthStore } from '../../src/store/authStore';
 import { useModeStore } from '../../src/store/modeStore';
 import { Button } from '../../src/components/common/Button';
 import { notify } from '../../src/utils/dialog';
+import { humanizeAuthError } from '../../src/utils/authErrors';
 import { APP_ICONS } from '../../src/constants/icons';
 import { COLORS, FONTS, RADIUS, SPACING, AUTH_GRADIENT } from '../../src/constants/theme';
 
@@ -76,7 +77,7 @@ export default function LoginScreen() {
     try {
       const data = await signIn(email.trim(), password);
       if (!data.session) {
-        notify('需要验证邮箱', '请先去邮箱点击验证链接，或在 Supabase 控制台关闭邮箱验证');
+        notify('还差一步', '去收件箱点一下验证链接，再回来登录就好');
         return;
       }
       setSession(data.session);
@@ -84,14 +85,7 @@ export default function LoginScreen() {
       setMode('parent');
       router.replace('/(parent)');
     } catch (e: any) {
-      let msg = e.message || '请检查邮箱和密码';
-      if (msg.includes('Invalid login credentials')) msg = '邮箱或密码错误';
-      if (msg.includes('Email not confirmed')) msg = '邮箱未验证，请在 Supabase 控制台关闭邮箱验证后重试';
-      if (msg.includes('Too many requests')) msg = '操作太频繁，请稍后再试';
-      if (msg.includes('fetch failed') || msg.includes('Failed to fetch') || msg.includes('NetworkError') || msg.includes('UnknownHostException') || msg.includes('Network request failed')) {
-        msg = '网络连接失败，无法连接服务器。请检查：\n1. 手机网络是否正常\n2. Supabase 项目是否在线（免费项目1周不活跃会暂停）';
-      }
-      notify('登录失败', msg);
+      notify('登录失败', humanizeAuthError(e));
     } finally {
       setLoading(false);
     }
@@ -186,6 +180,12 @@ export default function LoginScreen() {
                   </TouchableOpacity>
                 </Link>
               </View>
+
+              <Link href="/(auth)/forgot" asChild>
+                <TouchableOpacity style={styles.forgotRow} accessibilityRole="button">
+                  <Text style={styles.forgotText}>忘记密码？用邮箱找回</Text>
+                </TouchableOpacity>
+              </Link>
             </View>
 
             {/* 底部标语 */}
@@ -311,6 +311,8 @@ const styles = StyleSheet.create({
   },
   registerText: { color: COLORS.textSecondary, fontSize: FONTS.small },
   registerLink: { color: COLORS.primary, fontSize: FONTS.small, fontWeight: '700' },
+  forgotRow: { alignItems: 'center', marginTop: SPACING.sm },
+  forgotText: { color: COLORS.textSecondary, fontSize: FONTS.tiny, textDecorationLine: 'underline' },
 
   // 底部标语
   footer: { alignItems: 'center', paddingTop: SPACING.lg },

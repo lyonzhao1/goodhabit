@@ -266,6 +266,11 @@ export default function ParentTasksScreen() {
       notify('提示', '请输入有效的积分数（正数加分，负数减分）');
       return;
     }
+    // 单次上限 200：防手滑输 9999 破坏积分经济
+    if (Math.abs(pts) > 200) {
+      notify('提示', '一次最多调整 200 颗星星');
+      return;
+    }
     // 减分前检查余额是否足够
     if (pts < 0 && selectedChild.current_points + pts < 0) {
       notify('积分不足', `${selectedChild.name} 当前只有 ${selectedChild.current_points} 颗星，无法扣除 ${Math.abs(pts)} 颗`);

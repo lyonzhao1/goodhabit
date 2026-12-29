@@ -17,6 +17,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { signUp } from '../../src/services/authService';
 import { Button } from '../../src/components/common/Button';
 import { notify } from '../../src/utils/dialog';
+import { humanizeAuthError } from '../../src/utils/authErrors';
 import { APP_ICONS } from '../../src/constants/icons';
 import { COLORS, FONTS, RADIUS, SPACING, AUTH_GRADIENT } from '../../src/constants/theme';
 
@@ -72,7 +73,7 @@ export default function RegisterScreen() {
         router.replace('/(auth)/login')
       );
     } catch (e: any) {
-      notify('注册失败', e.message || '请稍后再试');
+      notify('注册失败', humanizeAuthError(e));
     } finally {
       setLoading(false);
     }

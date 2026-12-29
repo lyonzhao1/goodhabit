@@ -14,7 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuthStore } from '../../../src/store/authStore';
 import { useChildStore } from '../../../src/store/childStore';
-import { getChild, deleteChild } from '../../../src/services/childService';
+import { getChild, deleteChild, updateChild as saveChild } from '../../../src/services/childService';
 import {
   getTasks,
   getTodayCompletions,
@@ -36,7 +36,7 @@ import {
   resolveTaskVisual,
 } from '../../../src/constants/icons';
 import { notify, notifyError, confirmAction } from '../../../src/utils/dialog';
-import { COLORS, FONTS, SPACING, RADIUS } from '../../../src/constants/theme';
+import { COLORS, FONTS, SPACING, RADIUS, AVATAR_COLORS } from '../../../src/constants/theme';
 import { DEFAULT_TASKS } from '../../../src/constants/defaults';
 import { Database } from '../../../src/services/supabase';
 
@@ -71,6 +71,17 @@ export default function ChildDetailScreen() {
   const [adjustReason, setAdjustReason] = useState('');
   const [adjustLoading, setAdjustLoading] = useState(false);
   const [addingDefaults, setAddingDefaults] = useState(false);
+
+  // 编辑名字/头像色（服务层早有 updateChild，这里补上界面入口）
+  const [editModal, setEditModal] = useState(false);
+  const [editName, setEditName] = useState('');
+  const [editColor, setEditColor] = useState('');
+  const [editLoading, setEditLoading] = useState(false);
+
+  // 删除孩子二次闸：必须手输孩子名字才放行，防误触/防孩子乱点
+  const [deleteModal, setDeleteModal] = useState(false);
+  const [deleteText, setDeleteText] = useState('');
+  const [deleteLoading, setDeleteLoading] = useState(false);
 
   async function loadData() {
     if (!id) return;
@@ -166,6 +177,8 @@ export default function ChildDetailScreen() {
     if (!id || !user) return;
     const pts = parseInt(adjustPoints_, 10);
     if (isNaN(pts) || pts === 0) { notify('提示', '请输入有效的积分数（正数加分，负数减分）'); return; }
+    // 单次上限 200：防手滑输 9999 破坏积分经济，也防孩子拿到设备后乱加
+    if (Math.abs(pts) > 200) { notify('提示', '一次最多调整 200 颗星星'); return; }
     if (!adjustReason.trim()) { notify('提示', '请填写调整原因'); return; }
     setAdjustLoading(true);
     try {
@@ -181,6 +194,45 @@ export default function ChildDetailScreen() {
       notifyError(e.message, '调整失败');
     } finally {
       setAdjustLoading(false);
+    }
+  }
+
+  function openEdit() {
+    if (!child) return;
+    setEditName(child.name);
+    setEditColor(child.avatar_color);
+    setEditModal(true);
+  }
+
+  async function handleSaveEdit() {
+    if (!id || !child) return;
+    if (!editName.trim()) { notify('提示', '名字不能为空'); return; }
+    setEditLoading(true);
+    try {
+      await saveChild(id, { name: editName.trim(), avatar_color: editColor });
+      const refreshed = await getChild(id);
+      setChild(refreshed);
+      updateChild(id, refreshed);
+      setEditModal(false);
+      notify('改好啦', '名字和头像已更新，星星一个不少');
+    } catch (e: any) {
+      notifyError(e.message, '保存失败');
+    } finally {
+      setEditLoading(false);
+    }
+  }
+
+  async function handleDeleteChild() {
+    if (!child || deleteText.trim() !== child.name) return;
+    setDeleteLoading(true);
+    try {
+      await deleteChild(child.id);
+      setDeleteModal(false);
+      router.back();
+    } catch (e: any) {
+      notifyError(e.message, '删除失败');
+    } finally {
+      setDeleteLoading(false);
     }
   }
 
@@ -235,7 +287,7 @@ export default function ChildDetailScreen() {
             <Text style={styles.backBtn}>返回</Text>
           </View>
         </TouchableOpacity>
-        <View style={styles.childInfo}>
+        <TouchableOpacity style={styles.childInfo} onPress={openEdit} accessibilityRole="button" accessibilityLabel="编辑名字和头像色">
           <Avatar name={child.name} color={child.avatar_color} size={40} />
           <View>
             <Text style={styles.childName}>{child.name}</Text>
@@ -243,30 +295,84 @@ export default function ChildDetailScreen() {
               {POINTS_MARK} {child.current_points} 可用 · 累计 {child.total_points}
             </Text>
           </View>
-        </View>
+          <Ionicons name={APP_ICONS.edit} size={15} color={COLORS.textMuted} />
+        </TouchableOpacity>
         <TouchableOpacity
-          onPress={() =>
-            confirmAction({
-              title: '删除孩子',
-              message: '将永久删除此孩子及其所有任务与记录，且无法恢复。',
-              confirmText: '删除',
-              destructive: true,
-              onConfirm: async () => {
-                try {
-                  await deleteChild(child.id);
-                  router.back();
-                } catch (e: any) {
-                  notifyError(e.message, '删除失败');
-                }
-              },
-            })
-          }
+          onPress={() => { setDeleteText(''); setDeleteModal(true); }}
           accessibilityRole="button"
           accessibilityLabel="删除孩子"
         >
           <Text style={styles.deleteBtn}>删除</Text>
         </TouchableOpacity>
       </View>
+
+      {/* 编辑名字/头像色 */}
+      <Modal visible={editModal} transparent animationType="fade" onRequestClose={() => setEditModal(false)}>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>编辑宝贝信息</Text>
+            <TextInput
+              style={styles.modalInput}
+              value={editName}
+              onChangeText={setEditName}
+              placeholder="名字"
+              placeholderTextColor={COLORS.textMuted}
+            />
+            <Text style={styles.modalLabel}>头像颜色</Text>
+            <View style={styles.colorRow}>
+              {AVATAR_COLORS.map((c) => (
+                <TouchableOpacity
+                  key={c}
+                  style={[styles.colorDot, { backgroundColor: c }, editColor === c && styles.colorDotActive]}
+                  onPress={() => setEditColor(c)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`选择颜色 ${c}`}
+                />
+              ))}
+            </View>
+            <View style={styles.modalBtns}>
+              <TouchableOpacity style={styles.modalCancel} onPress={() => setEditModal(false)}>
+                <Text style={styles.modalCancelText}>取消</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.modalConfirm} onPress={handleSaveEdit} disabled={editLoading}>
+                <Text style={styles.modalConfirmText}>{editLoading ? '保存中…' : '保存'}</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* 删除二次闸：手输名字才放行 */}
+      <Modal visible={deleteModal} transparent animationType="fade" onRequestClose={() => setDeleteModal(false)}>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>删除「{child.name}」？</Text>
+            <Text style={styles.modalDesc}>
+              会永久删除这个孩子的所有任务、星星和记录，无法恢复。
+              {'\n'}请输入孩子的名字确认：
+            </Text>
+            <TextInput
+              style={styles.modalInput}
+              value={deleteText}
+              onChangeText={setDeleteText}
+              placeholder={child.name}
+              placeholderTextColor={COLORS.textMuted}
+            />
+            <View style={styles.modalBtns}>
+              <TouchableOpacity style={styles.modalCancel} onPress={() => setDeleteModal(false)}>
+                <Text style={styles.modalCancelText}>取消</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.modalDanger, deleteText.trim() !== child.name && styles.modalDisabled]}
+                onPress={handleDeleteChild}
+                disabled={deleteText.trim() !== child.name || deleteLoading}
+              >
+                <Text style={styles.modalConfirmText}>{deleteLoading ? '删除中…' : '永久删除'}</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
 
       {/* Tab 切换 */}
       <View style={styles.tabs}>
@@ -587,4 +693,42 @@ const styles = StyleSheet.create({
   modalHint: { fontSize: FONTS.small, color: COLORS.textSecondary, marginBottom: SPACING.sm },
   modalInput: { borderWidth: 1.5, borderColor: COLORS.border, borderRadius: RADIUS.md, paddingHorizontal: SPACING.md, paddingVertical: SPACING.sm + 2, fontSize: FONTS.regular, color: COLORS.textPrimary, marginBottom: SPACING.sm },
   modalBtns: { flexDirection: 'row', gap: SPACING.sm, marginTop: SPACING.sm },
+  // 编辑/删除二次闸弹窗
+  modalCard: {
+    backgroundColor: COLORS.white,
+    borderTopLeftRadius: RADIUS.xl,
+    borderTopRightRadius: RADIUS.xl,
+    padding: SPACING.lg,
+    paddingBottom: SPACING.xxl,
+  },
+  modalDesc: { fontSize: FONTS.small, color: COLORS.textSecondary, lineHeight: 22, marginBottom: SPACING.sm },
+  modalLabel: { fontSize: FONTS.small, fontWeight: '700', color: COLORS.textSecondary, marginBottom: SPACING.xs },
+  colorRow: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.sm, marginBottom: SPACING.sm },
+  colorDot: { width: 34, height: 34, borderRadius: 17 },
+  colorDotActive: { borderWidth: 3, borderColor: COLORS.nightSky },
+  modalCancel: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: SPACING.md,
+    borderRadius: RADIUS.full,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  modalCancelText: { color: COLORS.textSecondary, fontSize: FONTS.body, fontWeight: '700' },
+  modalConfirm: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: SPACING.md,
+    borderRadius: RADIUS.full,
+    backgroundColor: COLORS.primary,
+  },
+  modalConfirmText: { color: '#FFFFFF', fontSize: FONTS.body, fontWeight: '800' },
+  modalDanger: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: SPACING.md,
+    borderRadius: RADIUS.full,
+    backgroundColor: COLORS.danger,
+  },
+  modalDisabled: { opacity: 0.4 },
 });
