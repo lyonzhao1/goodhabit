@@ -191,7 +191,7 @@ export const OCEAN_ANIMALS: OceanAnimal[] = [
     emoji: '🐟',
     glyph: 'anglerfish',
     unlockPoints: 2400,
-    description: '深海灯笼鱼生活在几百米深的黑暗海底，它们用自己发出的蓝色光来吸引猎物！',
+    description: '这条深海鮟鱇鱼的小名叫灯笼鱼。它头顶的“小灯”能吸引小鱼靠近。',
     color: '#1D3557',
   },
   {

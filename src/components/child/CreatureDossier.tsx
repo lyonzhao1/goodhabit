@@ -301,10 +301,10 @@ export function CreatureDossier({
                       pressed && styles.pressed,
                     ]}
                     accessibilityRole="button"
-                    accessibilityLabel={`观看${creature.name}的故事短片`}
+                    accessibilityLabel={`观看${creature.name}的特点介绍`}
                   >
                     <Ionicons name={APP_ICONS.enable} size={16} color={creature.color} />
-                    <Text style={[styles.introBtnText, { color: creature.color }]}>听我讲故事</Text>
+                    <Text style={[styles.introBtnText, { color: creature.color }]}>听听我的特点</Text>
                   </Pressable>
                 ) : null}
                 <Pressable

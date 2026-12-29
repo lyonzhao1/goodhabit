@@ -252,7 +252,7 @@ function UnlockModal({ visible, animal, onClose, onWatchIntro }: UnlockModalProp
               onPress={onWatchIntro}
               style={({ pressed }) => [styles.introBtnWrap, pressed && styles.pressed]}
               accessibilityRole="button"
-              accessibilityLabel={`观看${animal.name}的故事短片`}
+              accessibilityLabel={`观看${animal.name}的特点介绍`}
             >
               <LinearGradient
                 colors={[animal.color, lighten(animal.color, 0.28)]}
@@ -261,7 +261,7 @@ function UnlockModal({ visible, animal, onClose, onWatchIntro }: UnlockModalProp
                 style={styles.introBtn}
               >
                 <Ionicons name={APP_ICONS.enable} size={20} color={btnText} />
-                <Text style={[styles.introBtnText, { color: btnText }]}>听我讲故事</Text>
+                <Text style={[styles.introBtnText, { color: btnText }]}>听听我的特点</Text>
               </LinearGradient>
             </Pressable>
           ) : null}

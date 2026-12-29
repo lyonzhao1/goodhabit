@@ -13,12 +13,12 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { chooseMandarin, delivery } from '../../utils/narration';
 import { createAudioPlayer } from 'expo-audio';
-import { recordings } from '../../constants/recordings';
+import { recordings, RECORDING_EDITION } from '../../constants/recordings';
 import * as Speech from 'expo-speech';
 import Animated, { FadeIn, FadeInUp } from 'react-native-reanimated';
 import { COLORS, FONTS, RADIUS, SPACING, hexToRgba } from '../../constants/theme';
 import { APP_ICONS } from '../../constants/icons';
-import { getIntroScript } from '../../constants/introScripts';
+import { ANSWERS, getIntroScript, INTRO_EDITION } from '../../constants/introScripts';
 import type { CreatureDossierData } from './CreatureDossier';
 import { LivingAnimal } from './animations/LivingAnimal';
 import { OceanBackdrop } from './animations/OceanBackdrop';
@@ -59,7 +59,9 @@ export function IntroMovie({ dossier, onClose }: Props) {
   const [failedId, setFailedId] = useState<number>();
   const [replay, setReplay] = useState(0);
   const playerRef = useRef<ReturnType<typeof createAudioPlayer> | null>(null);
-  const recording = dossier && failedId !== dossier.id ? recordings[dossier.id] : undefined;
+  const [revealed, setRevealed] = useState(false);
+  const recording = dossier && failedId !== dossier.id && RECORDING_EDITION === INTRO_EDITION
+    ? recordings[dossier.id] : undefined;
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   const [done, setDone] = useState(false);
@@ -67,6 +69,7 @@ export function IntroMovie({ dossier, onClose }: Props) {
   // 换片重置播放状态：index/paused/done 是组件级 state，
   // 不重置的话第二部短片会「开播即剧终」（停在上一部的完成态）
   useEffect(() => {
+    setRevealed(false);
     setFailedId(undefined);
     setIndex(0);
     setPaused(false);
@@ -173,7 +176,8 @@ export function IntroMovie({ dossier, onClose }: Props) {
     const speak = (voice?: string) => {
       if (cancelled || advanced || !line) return;
       try {
-        Speech.speak(line, {
+        // 避免设备跳过不常用的鱼名用字。
+        Speech.speak(line.replace('鮟鱇', '安康'), {
           language: 'zh-CN', rate, pitch, voice,
           onDone: () => {
             if (cancelled || advanced) return;
@@ -210,11 +214,22 @@ export function IntroMovie({ dossier, onClose }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dossier?.id, recording, index, paused, done]);
 
+  // 只在孩子主动翻答案后读出，给不识字的孩子留足猜的时间。
+  useEffect(() => {
+    if (!dossier || !done || !revealed) return;
+    const answer = ANSWERS[dossier.id];
+    if (!answer) return;
+    Speech.speak(answer, { language: 'zh-CN', rate: 0.9, pitch: 1 });
+    return () => { void Speech.stop().catch(() => undefined); };
+  }, [dossier?.id, done, revealed]);
+
   if (!dossier) return null;
 
   const theme = THEME[dossier.theme];
   const script = getIntroScript(dossier.id);
   const scenes = buildScenes(dossier, script);
+  const answer = ANSWERS[dossier.id];
+  const canReveal = done && answer && !revealed;
 
   function handleClose() {
     onClose();
@@ -222,6 +237,7 @@ export function IntroMovie({ dossier, onClose }: Props) {
 
   function togglePlay() {
     if (done) {
+      setRevealed(false);
       setReplay(n => n + 1);
       setIndex(0);
       setDone(false);
@@ -308,7 +324,7 @@ export function IntroMovie({ dossier, onClose }: Props) {
             <Animated.View key={index} entering={FadeInUp.duration(320)} style={styles.captionBox}>
               <View style={[styles.eyebrowChip, { backgroundColor: hexToRgba(dossier.color, 0.18) }]}>
                 <View style={[styles.eyebrowDot, { backgroundColor: dossier.color }]} />
-                <Text style={styles.eyebrow}>{scenes[index].eyebrow}</Text>
+                <Text style={styles.eyebrow}>{done && revealed ? dossier.name : scenes[index].eyebrow}</Text>
               </View>
               <Text
                 style={[
@@ -321,7 +337,7 @@ export function IntroMovie({ dossier, onClose }: Props) {
                   },
                 ]}
               >
-                {scenes[index].main}
+                {done && revealed ? answer : scenes[index].main}
               </Text>
               {scenes[index].sub ? <Text style={styles.sub}>{scenes[index].sub}</Text> : null}
             </Animated.View>
@@ -343,7 +359,7 @@ export function IntroMovie({ dossier, onClose }: Props) {
                 color="rgba(255,255,255,0.45)"
               />
               <Text style={styles.hint}>
-                {done ? '故事讲完啦' : paused ? '已暂停' : '点一下画面，停一停'}
+                {done ? (canReveal ? '先猜一猜，再看答案' : '点一下小伙伴，再听一遍') : paused ? '已暂停' : '点一下画面，停一停'}
               </Text>
             </View>
             <View style={styles.footerBtns}>
@@ -362,7 +378,7 @@ export function IntroMovie({ dossier, onClose }: Props) {
                 </Text>
               </Pressable>
               <Pressable
-                onPress={handleClose}
+                onPress={canReveal ? () => setRevealed(true) : handleClose}
                 style={({ pressed }) => [
                   styles.primaryBtn,
                   { backgroundColor: theme.accent },
@@ -370,7 +386,7 @@ export function IntroMovie({ dossier, onClose }: Props) {
                 ]}
                 accessibilityRole="button"
               >
-                <Text style={styles.primaryBtnText}>关掉故事</Text>
+                <Text style={styles.primaryBtnText}>{canReveal ? '看答案' : '合上图鉴'}</Text>
               </Pressable>
             </View>
           </View>
@@ -394,7 +410,7 @@ function buildScenes(dossier: CreatureDossierData, script?: string[]): Scene[] {
   if (script && script.length >= SCENE_COUNT) {
     return script.map((main, i) => ({
       kind: i === SCENE_COUNT - 1 ? 'outro' : 'line',
-      eyebrow: dossier.name + '的小故事',
+      eyebrow: i === SCENE_COUNT - 1 ? '轮到你啦' : dossier.name,
       main,
     }));
   }

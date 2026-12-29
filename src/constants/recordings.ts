@@ -1,3 +1,5 @@
+// 旧版录音仍保留，只有与文稿属于同一版时才能播放。
+export const RECORDING_EDITION: string = '伙伴故事';
 // 每个故事独立打包，时间点为四次字幕切换的位置（秒）。
 export type Recording = { source: number; cues: number[] };
 export const recordings: Partial<Record<number, Recording>> = {
