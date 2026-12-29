@@ -8,7 +8,7 @@ import {
   RefreshControl,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import Animated, {
   FadeInDown,
   ZoomIn,
@@ -148,6 +148,7 @@ export default function ChildTaskScreen() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [completedIds, setCompletedIds] = useState<string[]>([]);
   const [childPoints, setChildPoints] = useState({ total: 0, current: 0 });
+  const [streak, setStreak] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [unlockAnimal, setUnlockAnimal] = useState<any>(null);
   /** 解锁后选择「看介绍」时，单独弹 10 秒短片 */
@@ -192,6 +193,7 @@ export default function ChildTaskScreen() {
     setCompletedIds([...completed]);
     pointsRef.current = { total, current };
     setChildPoints(pointsRef.current);
+    if (typeof d.streak === 'number') setStreak(d.streak);
     updateChild(selectedChild.id, d.child);
   }
 
@@ -248,7 +250,7 @@ export default function ChildTaskScreen() {
 
     // 服务端确认立即发出，不等动画
     const confirmation = completeTask(task.id, childId).then(
-      (r) => ({ ok: true as const, points: r.points }),
+      (r) => ({ ok: true as const, points: r.points, streak: r.streak, bonus: r.bonus }),
       (e) => ({ ok: false as const, error: e })
     );
 
@@ -258,25 +260,33 @@ export default function ChildTaskScreen() {
       optimisticRef.current.delete(task.id);
       const compensated = compensatedRef.current.delete(task.id);
       if (res.ok) {
-        // 后台校验若已把这次分值补进镜像，这里就不再累加（防双倍）
-        const newTotal = compensated
+        const bonus = res.bonus ?? 0;
+        const gain = res.points + bonus;
+        // 后台校验若已把这次任务分补进镜像，这里就不再累加任务分（防双倍）；
+        // 满 7 天加成 bonus 只有提交时才知道，始终累加
+        const newTotal = (compensated
           ? pointsRef.current.total
-          : pointsRef.current.total + res.points;
-        const prevTotal = newTotal - res.points;
+          : pointsRef.current.total + res.points) + bonus;
+        const prevTotal = newTotal - gain;
         pointsRef.current = {
           total: newTotal,
-          current: compensated
+          current: (compensated
             ? pointsRef.current.current
-            : pointsRef.current.current + res.points,
+            : pointsRef.current.current + res.points) + bonus,
         };
         setChildPoints(pointsRef.current);
+        if (typeof res.streak === 'number') setStreak(res.streak);
         updateChild(childId, {
           total_points: pointsRef.current.total,
           current_points: pointsRef.current.current,
         });
-        void patchHomeCacheAfterComplete(childId, task.id, res.points);
+        void patchHomeCacheAfterComplete(childId, task.id, gain);
         // 语音奖励：不识字的孩子靠听获得成就感（无声设备静默降级）
-        speakPraise(`真棒！${task.name}完成，加${res.points}颗星！`);
+        speakPraise(
+          bonus > 0
+            ? `太厉害啦！连续打卡${res.streak}天，额外奖励${bonus}颗星！`
+            : `真棒！${task.name}完成，加${res.points}颗星！`
+        );
         // 跨篇章检查：既可能是海洋动物，也可能是恐龙
         const newAnimal = checkAnyNewUnlock(prevTotal, pointsRef.current.total);
         if (newAnimal) setTimeout(() => setUnlockAnimal(newAnimal), 400);
@@ -393,9 +403,17 @@ export default function ChildTaskScreen() {
           end={SCORE_GRADIENT.end}
           style={styles.pointsCard}
         >
-          <View style={styles.dateRow}>
-            <Ionicons name={APP_ICONS.calendar} size={13} color="rgba(255,255,255,0.9)" />
-            <Text style={styles.dateText}>{dateDisplay}</Text>
+          <View style={styles.dateRowWrap}>
+            <View style={styles.dateRow}>
+              <Ionicons name={APP_ICONS.calendar} size={13} color="rgba(255,255,255,0.9)" />
+              <Text style={styles.dateText}>{dateDisplay}</Text>
+            </View>
+            {streak > 0 && (
+              <View style={styles.streakChip}>
+                <MaterialCommunityIcons name="fire" size={14} color="#FFB347" />
+                <Text style={styles.streakText}>连续 {streak} 天</Text>
+              </View>
+            )}
           </View>
           <View style={styles.starsRow} ref={pointsCardRef} collapsable={false}>
             <Text style={styles.starIcon}>{POINTS_MARK}</Text>
@@ -430,6 +448,37 @@ export default function ChildTaskScreen() {
               还需 {Math.max(0, nextCreature.unlockPoints - childPoints.total)} 颗星就能见到{' '}
               {nextCreature.name} 啦！
             </Text>
+          </View>
+        )}
+
+        {/* 终局：38 位朋友集齐后不再「无事可做」，给出新目标 */}
+        {!nextCreature && (
+          <View style={styles.endgameCard}>
+            <MaterialCommunityIcons name="trophy" size={34} color="#FFD93D" />
+            <Text style={styles.endgameTitle}>38 位朋友全部集齐！</Text>
+            <Text style={styles.endgameDesc}>
+              你是超级探险家！接下来挑战：连续打卡 7 天拿加成、
+              {'\n'}把星星攒到下一个千星里程碑。
+            </Text>
+            <View style={styles.milestoneRow}>
+              {[1000, 2000, 3000, 4000, 5000, 6000].map((m) => (
+                <View
+                  key={m}
+                  style={[styles.milestone, childPoints.total >= m && styles.milestoneReached]}
+                >
+                  <MaterialCommunityIcons
+                    name="medal"
+                    size={16}
+                    color={childPoints.total >= m ? '#FFD93D' : 'rgba(255,255,255,0.35)'}
+                  />
+                  <Text
+                    style={[styles.milestoneText, childPoints.total >= m && styles.milestoneTextReached]}
+                  >
+                    {m / 1000}千
+                  </Text>
+                </View>
+              ))}
+            </View>
           </View>
         )}
 
@@ -527,17 +576,63 @@ const styles = StyleSheet.create({
     shadowRadius: 16,
     elevation: 8,
   },
+  dateRowWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    alignSelf: 'stretch',
+    marginBottom: SPACING.sm,
+  },
   dateRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    alignSelf: 'flex-start',
     backgroundColor: 'rgba(255,255,255,0.2)',
     paddingHorizontal: SPACING.sm,
     paddingVertical: 4,
     borderRadius: RADIUS.full,
-    marginBottom: SPACING.sm,
   },
+  streakChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: 'rgba(255,179,71,0.22)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,179,71,0.5)',
+    paddingHorizontal: SPACING.sm,
+    paddingVertical: 4,
+    borderRadius: RADIUS.full,
+  },
+  streakText: { fontSize: FONTS.tiny, color: '#FFD93D', fontWeight: '800' },
+  // 终局卡片
+  endgameCard: {
+    alignItems: 'center',
+    backgroundColor: 'rgba(255,215,0,0.12)',
+    borderRadius: RADIUS.xl,
+    borderWidth: 2,
+    borderColor: 'rgba(255,215,0,0.4)',
+    padding: SPACING.lg,
+    marginBottom: SPACING.md,
+    gap: 6,
+  },
+  endgameTitle: { fontSize: FONTS.large, fontWeight: '900', color: '#FFD93D' },
+  endgameDesc: {
+    fontSize: FONTS.small,
+    color: 'rgba(255,255,255,0.8)',
+    textAlign: 'center',
+    lineHeight: 22,
+  },
+  milestoneRow: { flexDirection: 'row', gap: SPACING.xs, marginTop: SPACING.xs, flexWrap: 'wrap', justifyContent: 'center' },
+  milestone: {
+    alignItems: 'center',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: RADIUS.md,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+  },
+  milestoneReached: { backgroundColor: 'rgba(255,215,0,0.2)' },
+  milestoneText: { fontSize: 11, color: 'rgba(255,255,255,0.4)', fontWeight: '700' },
+  milestoneTextReached: { color: '#FFD93D' },
   dateText: { fontSize: FONTS.tiny, color: 'rgba(255,255,255,0.9)', fontWeight: '600' },
   starsRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 4 },
   // 货币符号用文字星形 ★（可着色、全平台一致），不再用彩色 emoji ⭐

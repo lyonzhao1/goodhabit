@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useAuthStore } from '../../../src/store/authStore';
 import { useChildStore } from '../../../src/store/childStore';
 import { getChild, deleteChild, updateChild as saveChild } from '../../../src/services/childService';
@@ -20,6 +20,7 @@ import {
   markFulfilled,
   undoRedemption,
 } from '../../../src/services/rewardService';
+import { fetchChildDashboard } from '../../../src/services/dashboardService';
 import {
   getTasks,
   getTodayCompletions,
@@ -61,6 +62,8 @@ export default function ChildDetailScreen() {
   const [history, setHistory] = useState<any[]>([]);
   const [adjustments, setAdjustments] = useState<any[]>([]);
   const [redemptions, setRedemptions] = useState<Database['reward_redemptions'][]>([]);
+  const [week, setWeek] = useState<{ days: number; stars: number; redemptions: number } | null>(null);
+  const [streak, setStreak] = useState(0);
   const [activeTab, setActiveTab] = useState<TabType>('tasks');
   const [refreshing, setRefreshing] = useState(false);
 
@@ -114,6 +117,14 @@ export default function ChildDetailScreen() {
     ]);
     setHistory(hist);
     setAdjustments(adjs);
+    // 每周小结 + 连续火焰（单请求 dashboard 附带）
+    try {
+      const d = await fetchChildDashboard(id);
+      if (d.week) setWeek(d.week);
+      if (typeof d.streak === 'number') setStreak(d.streak);
+    } catch {
+      // 小结加载失败不影响历史列表
+    }
   }
 
   async function loadRedemptions() {
@@ -538,6 +549,35 @@ export default function ChildDetailScreen() {
         {/* 完成历史 Tab */}
         {activeTab === 'history' && (
           <View>
+            {/* 每周小结：让家长晚饭时能具体地表扬 */}
+            {week && (
+              <Card style={styles.weekCard}>
+                <View style={styles.weekHeader}>
+                  <Ionicons name={APP_ICONS.calendar} size={16} color={COLORS.primary} />
+                  <Text style={styles.weekTitle}>本周小结</Text>
+                  {streak > 0 && (
+                    <View style={styles.weekStreak}>
+                      <MaterialCommunityIcons name="fire" size={14} color={COLORS.warning} />
+                      <Text style={styles.weekStreakText}>连续 {streak} 天</Text>
+                    </View>
+                  )}
+                </View>
+                <View style={styles.weekStats}>
+                  <View style={styles.weekStat}>
+                    <Text style={styles.weekNum}>{week.days}/7</Text>
+                    <Text style={styles.weekLabel}>打卡天数</Text>
+                  </View>
+                  <View style={styles.weekStat}>
+                    <Text style={styles.weekNum}>{week.stars}</Text>
+                    <Text style={styles.weekLabel}>获得星星</Text>
+                  </View>
+                  <View style={styles.weekStat}>
+                    <Text style={styles.weekNum}>{week.redemptions}</Text>
+                    <Text style={styles.weekLabel}>兑换次数</Text>
+                  </View>
+                </View>
+              </Card>
+            )}
             {history.length === 0 ? (
               <Card style={styles.emptyCard}>
                 <Ionicons name={APP_ICONS.calendar} size={32} color={COLORS.textMuted} />
@@ -860,4 +900,14 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.success,
   },
   fulfillBtnText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
+  // 每周小结
+  weekCard: { marginBottom: SPACING.md, backgroundColor: COLORS.primary + '0D' },
+  weekHeader: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: SPACING.sm },
+  weekTitle: { fontSize: FONTS.body, fontWeight: '800', color: COLORS.textPrimary, flex: 1 },
+  weekStreak: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  weekStreakText: { fontSize: FONTS.tiny, color: COLORS.warning, fontWeight: '800' },
+  weekStats: { flexDirection: 'row', justifyContent: 'space-around' },
+  weekStat: { alignItems: 'center' },
+  weekNum: { fontSize: FONTS.h3, fontWeight: '900', color: COLORS.primary },
+  weekLabel: { fontSize: FONTS.tiny, color: COLORS.textSecondary, marginTop: 2 },
 });

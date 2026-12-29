@@ -187,6 +187,17 @@ export default function OceanScreen() {
                   {Math.max(0, chapterProgress.next.unlockPoints - totalPoints)} 颗星星
                 </Text>
               </View>
+            ) : overall.unlockedCount >= overall.totalCount ? (
+              /* 两章都集齐：不再互相指，给出终局荣誉与新目标 */
+              <View style={styles.chapterDoneRow}>
+                <View style={styles.chapterDoneTitleRow}>
+                  <MaterialCommunityIcons name="trophy" size={18} color="#FFD93D" />
+                  <Text style={styles.chapterDoneText}>38 位朋友全部集齐，超级探险家！</Text>
+                </View>
+                <Text style={styles.chapterDoneLink}>
+                  新目标：连续打卡 7 天拿加成、攒千星里程碑
+                </Text>
+              </View>
             ) : (
               <Pressable
                 onPress={() => setChapter(otherChapter)}

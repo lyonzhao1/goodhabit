@@ -21,10 +21,20 @@ import { getActiveRewardsForChild, getRedemptionHistory } from './rewardService'
  * - 读写全部 try/catch，缓存损坏/不可用时静默降级为纯网络加载。
  */
 
+export interface WeekSummary {
+  days: number;
+  stars: number;
+  redemptions: number;
+}
+
 export interface ChildDashboard {
   child: Database['children'];
   tasks: Database['tasks'][];
   completed_today: string[];
+  /** 连续打卡天数（迁移 010） */
+  streak?: number;
+  /** 本周小结（迁移 010） */
+  week?: WeekSummary;
   rewards?: Database['rewards'][];
   redemptions?: Database['reward_redemptions'][];
 }

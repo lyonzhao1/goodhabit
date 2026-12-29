@@ -81,7 +81,7 @@ export async function deleteTask(id: string): Promise<void> {
 export async function completeTask(
   taskId: string,
   childId: string
-): Promise<{ success: boolean; points: number; date: string }> {
+): Promise<{ success: boolean; points: number; date: string; streak?: number; bonus?: number }> {
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const { data, error } = await supabase.rpc('complete_task', {
     p_task_id: taskId,
@@ -89,7 +89,7 @@ export async function completeTask(
     p_timezone: tz,
   });
   if (error) throw error;
-  return data as { success: boolean; points: number; date: string };
+  return data as { success: boolean; points: number; date: string; streak?: number; bonus?: number };
 }
 
 // 获取完成历史（按日期分组）
