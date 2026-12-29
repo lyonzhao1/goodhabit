@@ -11,6 +11,9 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
+import { chooseMandarin, delivery } from '../../utils/narration';
+import { createAudioPlayer } from 'expo-audio';
+import { recordings } from '../../constants/recordings';
 import * as Speech from 'expo-speech';
 import Animated, { FadeIn, FadeInUp } from 'react-native-reanimated';
 import { COLORS, FONTS, RADIUS, SPACING, hexToRgba } from '../../constants/theme';
@@ -20,33 +23,8 @@ import type { CreatureDossierData } from './CreatureDossier';
 import { LivingAnimal } from './animations/LivingAnimal';
 import { OceanBackdrop } from './animations/OceanBackdrop';
 
-/**
- * IntroMovie —— 图鉴短片（中文语音解说）
- *
- * 内容：优先使用 introScripts.ts 里手写的「人话」稿（对 4~5 岁小孩说话），
- * 没有手写稿时再退回图鉴字段自动拼句，保证新增动物也能播。
- *
- * 声音：expo-speech 调系统中文 TTS，逐幕朗读。
- * 为了不像机器播报，做了三件事：
- * 1. 稿子本身就按口语写（短句 + 提问 + 比喻），这是最关键的一步；
- * 2. 统一使用自然音高，问句后停顿；
- * 3. 优先挑设备上的中文女声（如系统里有多个中文语音），选不到就用默认中文。
- *
- * 节奏：以「这一句读完」为主要推进信号（onDone 后停 0.45 秒进入下一幕），
- * 同时按字数给每一幕设时长上限：
- * - 设备有中文 TTS → 语速自然、不会被截断；
- * - 设备没有 TTS / 静音 → 按上限时间继续播，不会卡住。
- *
- * 注意：expo-speech 是原生模块，加它必须重新构建安装包，OTA 更新无法新增原生能力。
- */
-
-/** 五个分镜 */
+// 先选好普通话音色，再播第一句。每幕读完后按语气留白。
 const SCENE_COUNT = 5;
-/** 一句话读完后的留白，让孩子消化一下 */
-const GAP_AFTER_SPEECH = 450;
-
-// 使用设备的自然音高，问句单独留出接话时间。
-const VOICE_STYLE = { rate: 0.92, pitch: 1 };
 
 const THEME = {
   ocean: {
@@ -59,65 +37,13 @@ const THEME = {
   },
 } as const;
 
-/**
- * 按字数估算这一幕的时长上限（毫秒）。
- * 给较慢的设备留出起播和问句停顿的时间。
- */
-function sceneCap(text: string): number {
-  return Math.min(9000, Math.max(3000, text.length * 330 + 1800));
-}
-
-/** 设备上的中文语音只查一次，优先挑女声（多数设备的默认中文音色偏播报） */
-let voicePromise: Promise<string | undefined> | null = null;
-function loadChineseVoice(): Promise<string | undefined> {
-  if (!voicePromise) {
-    voicePromise = (async () => {
-      try {
-        const voices = await Speech.getAvailableVoicesAsync();
-        const zh = voices.filter((v) => (v.language || '').toLowerCase().startsWith('zh'));
-        if (zh.length === 0) return undefined;
-        const preferred = zh.find((v) =>
-          /xiaoxiao|xiaoyi|tingting|huihui|meijia|female|女/i.test(
-            `${v.name} ${v.identifier}`
-          )
-        );
-        return (preferred ?? zh[0]).identifier;
-      } catch {
-        // Android 11+ 没声明 TTS 查询权限时会走到这里，用默认语音即可
-        return undefined;
-      }
-    })();
+// 浏览器刚启动时可能返回空列表，下一次打开故事再查。
+async function loadChineseVoice() {
+  try {
+    return chooseMandarin(await Speech.getAvailableVoicesAsync());
+  } catch {
+    return undefined;
   }
-  return voicePromise;
-}
-
-/**
- * 朗读一句话。
- * 指定了 voice 但设备不认时，自动用默认语音重试一次，避免整段没声音。
- */
-function speakLine(
-  text: string,
-  style: { rate: number; pitch: number },
-  voice: string | undefined,
-  onDone: () => void
-) {
-  const speak = (withVoice: boolean) => {
-    try {
-      Speech.speak(text, {
-        language: 'zh-CN',
-        rate: style.rate,
-        pitch: style.pitch,
-        ...(withVoice && voice ? { voice } : {}),
-        onDone,
-        onError: () => {
-          if (withVoice && voice) speak(false);
-        },
-      });
-    } catch {
-      // TTS 完全不可用时由时长上限推进
-    }
-  };
-  speak(true);
 }
 
 interface Props {
@@ -129,7 +55,11 @@ interface Props {
 export function IntroMovie({ dossier, onClose }: Props) {
   const sceneProgress = useRef(new RNAnimated.Value(0)).current;
   const animRef = useRef<RNAnimated.CompositeAnimation | null>(null);
-  const voiceRef = useRef<string | undefined>(undefined);
+  const voiceRef = useRef<Promise<string | undefined>>(Promise.resolve(undefined));
+  const [failedId, setFailedId] = useState<number>();
+  const [replay, setReplay] = useState(0);
+  const playerRef = useRef<ReturnType<typeof createAudioPlayer> | null>(null);
+  const recording = dossier && failedId !== dossier.id ? recordings[dossier.id] : undefined;
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   const [done, setDone] = useState(false);
@@ -137,25 +67,76 @@ export function IntroMovie({ dossier, onClose }: Props) {
   // 换片重置播放状态：index/paused/done 是组件级 state，
   // 不重置的话第二部短片会「开播即剧终」（停在上一部的完成态）
   useEffect(() => {
+    setFailedId(undefined);
     setIndex(0);
     setPaused(false);
     setDone(false);
   }, [dossier?.id]);
 
-  // 换片时查一次设备语音，后续每一幕复用
+  // 让同一条录音连续播完，字幕跟随播放器时间。暂停时保留播放位置。
   useEffect(() => {
-    if (!dossier) return;
-    let alive = true;
-    loadChineseVoice().then((v) => {
-      if (alive) voiceRef.current = v;
-    });
-    return () => {
-      alive = false;
-    };
-  }, [dossier?.id]);
+    if (!dossier || !recording) return;
+    const id = dossier.id;
+    sceneProgress.setValue(0);
+    void Speech.stop().catch(() => undefined);
+    const fail = () => setFailedId(id);
+    try {
+      const player = createAudioPlayer(recording.source, { updateInterval: 100 });
+      playerRef.current = player;
+      const listener = player.addListener('playbackStatusUpdate', status => {
+        if (playerRef.current !== player) return;
+        if (status.didJustFinish) {
+          setIndex(SCENE_COUNT - 1);
+          sceneProgress.setValue(1);
+          setDone(true);
+          setPaused(true);
+          return;
+        }
+        if (!status.playing || !status.duration) return;
+        const time = status.currentTime;
+        const cues = recording.cues;
+        const i = cues.filter(t => t <= time).length;
+        setIndex(i);
+        const start = cues[i - 1] ?? 0;
+        const end = cues[i] ?? status.duration;
+        sceneProgress.setValue(Math.min(1, (time - start) / Math.max(0.01, end - start)));
+      });
+      return () => {
+        playerRef.current = null;
+        listener.remove();
+        player.remove();
+      };
+    } catch {
+      fail();
+    }
+  }, [dossier?.id, recording, replay, sceneProgress]);
 
   useEffect(() => {
-    if (!dossier || paused || done) return;
+    const player = playerRef.current;
+    if (!player || !dossier) return;
+    if (paused || done) {
+      player.pause();
+      return;
+    }
+    try {
+      player.play();
+    } catch {
+      setFailedId(dossier.id);
+      return;
+    }
+    // 资源无法解码或浏览器禁止自动播放时，退回设备朗读。
+    const timer = setTimeout(() => {
+      if (player.currentTime === 0) setFailedId(dossier.id);
+    }, 3500);
+    return () => clearTimeout(timer);
+  }, [dossier?.id, recording, replay, paused, done]);
+
+  useEffect(() => {
+    if (dossier && !recording) voiceRef.current = loadChineseVoice();
+  }, [dossier?.id, recording]);
+
+  useEffect(() => {
+    if (!dossier || recording || paused || done) return;
 
     let cancelled = false;
     let advanced = false;
@@ -164,7 +145,7 @@ export function IntroMovie({ dossier, onClose }: Props) {
     const script = getIntroScript(dossier.id);
     const lines = script ?? buildNarration(dossier);
     const line = lines[index] ?? '';
-    const cap = sceneCap(line);
+    const { rate, pitch, gap, cap } = delivery(line, index);
 
     sceneProgress.setValue(0);
     animRef.current?.stop();
@@ -189,13 +170,32 @@ export function IntroMovie({ dossier, onClose }: Props) {
       }
     };
 
-    if (line) {
-      Speech.stop();
-      speakLine(line, VOICE_STYLE, voiceRef.current, () => {
-        if (cancelled) return;
-        timers.push(setTimeout(advance, line.endsWith('？') ? 1400 : GAP_AFTER_SPEECH));
-      });
-    }
+    const speak = (voice?: string) => {
+      if (cancelled || advanced || !line) return;
+      try {
+        Speech.speak(line, {
+          language: 'zh-CN', rate, pitch, voice,
+          onDone: () => {
+            if (cancelled || advanced) return;
+            timers.forEach(clearTimeout);
+            timers.push(setTimeout(advance, gap));
+          },
+          onError: () => {
+            if (voice) speak();
+          },
+        });
+      } catch {
+        // 无语音支持时保留字幕和自动翻页。
+      }
+    };
+    // 等上句停稳，避免异步停止误伤新句。设备查询过慢时让系统自行选普通话。
+    const timeout = new Promise<undefined>(resolve => {
+      timers.push(setTimeout(() => resolve(undefined), 600));
+    });
+    void Promise.all([
+      Speech.stop().catch(() => undefined),
+      Promise.race([voiceRef.current, timeout]),
+    ]).then(([, voice]) => speak(voice));
 
     // 兜底：即使语音没回调（引擎缺失、被系统打断），这一句也不会卡住
     timers.push(setTimeout(advance, cap));
@@ -204,11 +204,11 @@ export function IntroMovie({ dossier, onClose }: Props) {
       cancelled = true;
       timers.forEach(clearTimeout);
       animRef.current?.stop();
-      Speech.stop();
+      void Speech.stop().catch(() => undefined);
     };
     // dossier?.id 变化 = 换了一部「片子」，需要从头播
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dossier?.id, index, paused, done]);
+  }, [dossier?.id, recording, index, paused, done]);
 
   if (!dossier) return null;
 
@@ -217,12 +217,12 @@ export function IntroMovie({ dossier, onClose }: Props) {
   const scenes = buildScenes(dossier, script);
 
   function handleClose() {
-    Speech.stop();
     onClose();
   }
 
   function togglePlay() {
     if (done) {
+      setReplay(n => n + 1);
       setIndex(0);
       setDone(false);
       setPaused(false);
