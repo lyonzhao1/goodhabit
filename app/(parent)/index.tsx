@@ -15,6 +15,7 @@ import { useAuthStore } from '../../src/store/authStore';
 import { useChildStore } from '../../src/store/childStore';
 import { useModeStore } from '../../src/store/modeStore';
 import { getChildren } from '../../src/services/childService';
+import { getRewards } from '../../src/services/rewardService';
 import { Avatar } from '../../src/components/common/Avatar';
 import { APP_ICONS, POINTS_MARK } from '../../src/constants/icons';
 import { notifyError, confirmAction } from '../../src/utils/dialog';
@@ -28,6 +29,8 @@ export default function ParentHomeScreen() {
   const { children, setChildren, setLoading } = useChildStore();
   const { switchToChildMode } = useModeStore();
   const [refreshing, setRefreshing] = useState(false);
+  // 新手引导断点提示：有孩子但没备礼物时，提醒家长去布置星愿池
+  const [noRewards, setNoRewards] = useState(false);
 
   async function loadChildren() {
     if (!user) return;
@@ -35,6 +38,12 @@ export default function ParentHomeScreen() {
     try {
       const data = await getChildren(user.id);
       setChildren(data);
+      if (data.length > 0) {
+        const rewards = await getRewards(user.id);
+        setNoRewards(rewards.filter((r) => r.is_active).length === 0);
+      } else {
+        setNoRewards(false);
+      }
     } catch (e: any) {
       notifyError(e.message, '加载失败');
     } finally {
@@ -94,6 +103,24 @@ export default function ParentHomeScreen() {
 
           </View>
         </View>
+
+        {/* 新手引导：任务有了但礼物没备，动机链会断在星愿池 */}
+        {noRewards && children.length > 0 && (
+          <TouchableOpacity
+            style={styles.setupBanner}
+            onPress={() => router.push('/(parent)/shop')}
+            accessibilityRole="button"
+            accessibilityLabel="去布置礼物"
+          >
+            <Ionicons name={APP_ICONS.tabShop} size={22} color={COLORS.warning} />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.setupTitle}>还差一步：备几个礼物</Text>
+              <Text style={styles.setupDesc}>
+                孩子赚的星星要有处花，第一天才有动力。点我去布置星愿池 →
+              </Text>
+            </View>
+          </TouchableOpacity>
+        )}
 
         {/* 孩子列表 */}
         <View style={styles.section}>
@@ -216,6 +243,22 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.full,
   },
   logoutText: { color: COLORS.white, fontSize: FONTS.small, fontWeight: '600' },
+
+  // 新手引导横幅
+  setupBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.sm,
+    marginHorizontal: SPACING.md,
+    marginTop: SPACING.md,
+    padding: SPACING.md,
+    backgroundColor: '#FFF7E8',
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    borderColor: '#FFB34766',
+  },
+  setupTitle: { fontSize: FONTS.body, fontWeight: '800', color: COLORS.textPrimary },
+  setupDesc: { fontSize: FONTS.tiny, color: COLORS.textSecondary, marginTop: 2, lineHeight: 18 },
 
   // 孩子列表
   section: { padding: SPACING.md },

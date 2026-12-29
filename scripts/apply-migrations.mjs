@@ -36,11 +36,14 @@ const EXPECTED_RPCS = [
   'verify_pin',
   'pin_status',
   'child_dashboard',
+  'mark_fulfilled',
+  'undo_redemption',
 ];
 
 // 迁移执行后应存在的列，用于体检
 const EXPECTED_COLUMNS = [
   ['children', 'timezone'],
+  ['reward_redemptions', 'fulfilled_at'],
   ['tasks', 'icon'],
   ['rewards', 'icon'],
   ['rewards', 'auto_confirm'],

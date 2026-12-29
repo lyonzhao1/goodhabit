@@ -142,6 +142,7 @@ export default function ChildShopScreen() {
               points_reserved: true,
               redeemed_at: new Date().toISOString(),
               confirmed_at: new Date().toISOString(),
+              fulfilled_at: null,
             },
             reward.id
           );

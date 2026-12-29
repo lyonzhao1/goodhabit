@@ -100,7 +100,9 @@ CREATE TABLE IF NOT EXISTS reward_redemptions (
   -- false 表示迁移前的历史数据，仍走「确认时才扣分」的旧逻辑
   points_reserved BOOLEAN NOT NULL DEFAULT false,
   redeemed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  confirmed_at TIMESTAMPTZ
+  confirmed_at TIMESTAMPTZ,
+  -- 家长勾选「礼物已给孩子」的时间（迁移 009）
+  fulfilled_at TIMESTAMPTZ
 );
 
 -- 兼容已存在的库：补充 points_reserved 列（幂等）
@@ -825,3 +827,84 @@ $$;
 
 REVOKE EXECUTE ON FUNCTION child_dashboard(UUID, TEXT, BOOLEAN) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION child_dashboard(UUID, TEXT, BOOLEAN) TO authenticated;
+
+-- ========================
+-- 8. 兑换闭环（迁移 009）：家长兑现勾选 + 误兑换撤销门
+-- ========================
+CREATE OR REPLACE FUNCTION mark_fulfilled(p_redemption_id UUID)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF auth.uid() IS NULL THEN
+    RAISE EXCEPTION '未登录';
+  END IF;
+
+  UPDATE reward_redemptions r
+  SET fulfilled_at = NOW()
+  FROM children c
+  WHERE r.id = p_redemption_id
+    AND c.id = r.child_id
+    AND c.parent_id = auth.uid()
+    AND r.status = 'confirmed'
+    AND r.fulfilled_at IS NULL;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION '记录不存在、无权操作或已处理';
+  END IF;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION mark_fulfilled(UUID) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION mark_fulfilled(UUID) TO authenticated;
+
+CREATE OR REPLACE FUNCTION undo_redemption(p_redemption_id UUID)
+RETURNS JSON
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_redemption RECORD;
+BEGIN
+  IF auth.uid() IS NULL THEN
+    RAISE EXCEPTION '未登录';
+  END IF;
+
+  SELECT r.* INTO v_redemption
+  FROM reward_redemptions r
+  JOIN children c ON c.id = r.child_id
+  WHERE r.id = p_redemption_id
+    AND c.parent_id = auth.uid()
+    AND r.status = 'confirmed'
+    AND r.fulfilled_at IS NULL
+    AND r.redeemed_at > NOW() - INTERVAL '10 minutes'
+  FOR UPDATE OF r;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION '超过 10 分钟或已兑现，不能撤销';
+  END IF;
+
+  UPDATE children
+  SET current_points = current_points + v_redemption.points_spent,
+      updated_at = NOW()
+  WHERE id = v_redemption.child_id;
+
+  IF v_redemption.reward_id IS NOT NULL THEN
+    UPDATE rewards
+    SET stock = stock + 1
+    WHERE id = v_redemption.reward_id AND stock != -1;
+  END IF;
+
+  UPDATE reward_redemptions
+  SET status = 'cancelled'
+  WHERE id = p_redemption_id;
+
+  RETURN json_build_object('success', true, 'points_refunded', v_redemption.points_spent);
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION undo_redemption(UUID) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION undo_redemption(UUID) TO authenticated;

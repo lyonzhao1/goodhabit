@@ -158,6 +158,8 @@ export type Database = {
     points_reserved: boolean;
     redeemed_at: string;
     confirmed_at: string | null;
+    // 家长勾选「礼物已给孩子」的时间（迁移 009）
+    fulfilled_at: string | null;
   };
   point_adjustments: {
     id: string;

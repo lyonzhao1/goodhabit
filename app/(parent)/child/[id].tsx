@@ -16,6 +16,11 @@ import { useAuthStore } from '../../../src/store/authStore';
 import { useChildStore } from '../../../src/store/childStore';
 import { getChild, deleteChild, updateChild as saveChild } from '../../../src/services/childService';
 import {
+  getRedemptionHistory,
+  markFulfilled,
+  undoRedemption,
+} from '../../../src/services/rewardService';
+import {
   getTasks,
   getTodayCompletions,
   addTask,
@@ -43,7 +48,7 @@ import { Database } from '../../../src/services/supabase';
 type Task = Database['tasks'];
 type Child = Database['children'];
 
-type TabType = 'tasks' | 'history' | 'adjust';
+type TabType = 'tasks' | 'history' | 'adjust' | 'redeem';
 
 export default function ChildDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -55,6 +60,7 @@ export default function ChildDetailScreen() {
   const [todayCompletedIds, setTodayCompletedIds] = useState<string[]>([]);
   const [history, setHistory] = useState<any[]>([]);
   const [adjustments, setAdjustments] = useState<any[]>([]);
+  const [redemptions, setRedemptions] = useState<Database['reward_redemptions'][]>([]);
   const [activeTab, setActiveTab] = useState<TabType>('tasks');
   const [refreshing, setRefreshing] = useState(false);
 
@@ -110,6 +116,47 @@ export default function ChildDetailScreen() {
     setAdjustments(adjs);
   }
 
+  async function loadRedemptions() {
+    if (!id) return;
+    try {
+      setRedemptions(await getRedemptionHistory(id));
+    } catch (e: any) {
+      notifyError(e.message, '加载失败');
+    }
+  }
+
+  // 家长勾选「已兑现」：让每个承诺有始有终
+  async function handleFulfill(redemptionId: string) {
+    try {
+      await markFulfilled(redemptionId);
+      await loadRedemptions();
+      notify('已记录', '礼物兑现啦，承诺有始有终');
+    } catch (e: any) {
+      notifyError(e.message, '操作失败');
+    }
+  }
+
+  // 误兑换撤销（10 分钟窗口内、未兑现）
+  function handleUndo(redemptionId: string, name: string) {
+    confirmAction({
+      title: `撤销「${name}」？`,
+      message: '星星会退回给孩子，库存恢复。仅限兑换后 10 分钟内。',
+      confirmText: '撤销并退星',
+      onConfirm: async () => {
+        try {
+          const r = await undoRedemption(redemptionId);
+          await loadRedemptions();
+          const refreshed = await getChild(id!);
+          setChild(refreshed);
+          updateChild(id!, refreshed);
+          notify('已撤销', `退回 ${r.pointsRefunded} 颗星星`);
+        } catch (e: any) {
+          notifyError(e.message, '撤销失败');
+        }
+      },
+    });
+  }
+
   useEffect(() => {
     loadData();
   }, [id]);
@@ -117,6 +164,9 @@ export default function ChildDetailScreen() {
   useEffect(() => {
     if (activeTab === 'history' || activeTab === 'adjust') {
       loadHistory();
+    }
+    if (activeTab === 'redeem') {
+      loadRedemptions();
     }
   }, [activeTab]);
 
@@ -376,14 +426,20 @@ export default function ChildDetailScreen() {
 
       {/* Tab 切换 */}
       <View style={styles.tabs}>
-        {(['tasks', 'history', 'adjust'] as TabType[]).map((tab) => (
+        {(['tasks', 'history', 'adjust', 'redeem'] as TabType[]).map((tab) => (
           <TouchableOpacity
             key={tab}
             style={[styles.tab, activeTab === tab && styles.tabActive]}
             onPress={() => setActiveTab(tab)}
           >
             <Text style={[styles.tabText, activeTab === tab && styles.tabTextActive]}>
-              {tab === 'tasks' ? '任务管理' : tab === 'history' ? '完成历史' : '调整积分'}
+              {tab === 'tasks'
+                ? '任务管理'
+                : tab === 'history'
+                  ? '完成历史'
+                  : tab === 'adjust'
+                    ? '调整积分'
+                    : '兑换记录'}
             </Text>
           </TouchableOpacity>
         ))}
@@ -497,6 +553,61 @@ export default function ChildDetailScreen() {
                   </View>
                 </Card>
               ))
+            )}
+          </View>
+        )}
+
+        {/* 兑换记录 Tab：家长端的「接收端」，承诺有始有终 */}
+        {activeTab === 'redeem' && (
+          <View>
+            {redemptions.length === 0 ? (
+              <Card style={styles.emptyCard}>
+                <Ionicons name={APP_ICONS.tabShop} size={32} color={COLORS.textMuted} />
+                <Text style={styles.emptyText}>还没有兑换记录</Text>
+              </Card>
+            ) : (
+              redemptions.map((r) => {
+                const canUndo =
+                  r.status === 'confirmed' &&
+                  !r.fulfilled_at &&
+                  Date.now() - new Date(r.redeemed_at).getTime() < 10 * 60 * 1000;
+                return (
+                  <Card key={r.id} style={styles.historyCard}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.historyName}>{r.reward_name}</Text>
+                      <Text style={styles.historyDate}>
+                        {r.redeemed_at.slice(0, 16).replace('T', ' ')}
+                        {r.status === 'cancelled'
+                          ? ' · 已撤销'
+                          : r.fulfilled_at
+                            ? ' · 已兑现'
+                            : ' · 待兑现'}
+                      </Text>
+                    </View>
+                    <View style={styles.redeemRight}>
+                      <Text style={styles.historyPoints}>-{r.points_spent}</Text>
+                      {r.status === 'confirmed' && !r.fulfilled_at && (
+                        <View style={styles.redeemBtns}>
+                          {canUndo && (
+                            <TouchableOpacity
+                              style={styles.undoBtn}
+                              onPress={() => handleUndo(r.id, r.reward_name)}
+                            >
+                              <Text style={styles.undoBtnText}>撤销</Text>
+                            </TouchableOpacity>
+                          )}
+                          <TouchableOpacity
+                            style={styles.fulfillBtn}
+                            onPress={() => handleFulfill(r.id)}
+                          >
+                            <Text style={styles.fulfillBtnText}>已兑现</Text>
+                          </TouchableOpacity>
+                        </View>
+                      )}
+                    </View>
+                  </Card>
+                );
+              })
             )}
           </View>
         )}
@@ -731,4 +842,22 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.danger,
   },
   modalDisabled: { opacity: 0.4 },
+  // 兑换记录
+  redeemRight: { alignItems: 'flex-end', gap: 6 },
+  redeemBtns: { flexDirection: 'row', gap: 6 },
+  undoBtn: {
+    paddingHorizontal: SPACING.sm,
+    paddingVertical: 4,
+    borderRadius: RADIUS.full,
+    borderWidth: 1,
+    borderColor: COLORS.danger,
+  },
+  undoBtnText: { color: COLORS.danger, fontSize: 12, fontWeight: '700' },
+  fulfillBtn: {
+    paddingHorizontal: SPACING.sm,
+    paddingVertical: 4,
+    borderRadius: RADIUS.full,
+    backgroundColor: COLORS.success,
+  },
+  fulfillBtnText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
 });

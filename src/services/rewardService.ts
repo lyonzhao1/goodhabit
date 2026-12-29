@@ -91,7 +91,26 @@ export async function redeemReward(
   };
 }
 
-// 获取兑换历史（孩子的）
+// 家长勾选「礼物已给孩子」（兑换闭环的接收端）
+export async function markFulfilled(redemptionId: string): Promise<void> {
+  const { error } = await supabase.rpc('mark_fulfilled', {
+    p_redemption_id: redemptionId,
+  });
+  if (error) throw error;
+}
+
+// 误兑换撤销：确认后 10 分钟内且未兑现才可撤，原子退积分+库存
+export async function undoRedemption(
+  redemptionId: string
+): Promise<{ pointsRefunded: number }> {
+  const { data, error } = await supabase.rpc('undo_redemption', {
+    p_redemption_id: redemptionId,
+  });
+  if (error) throw error;
+  return { pointsRefunded: data?.points_refunded };
+}
+
+// 获取兑换历史（孩子的；家长端 RLS 同样可读自己孩子的记录）
 export async function getRedemptionHistory(childId: string): Promise<Redemption[]> {
   const { data, error } = await supabase
     .from('reward_redemptions')

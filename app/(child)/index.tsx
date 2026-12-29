@@ -38,6 +38,7 @@ import {
   getCreatureChapter,
 } from '../../src/constants/collectibles';
 import { notifyError } from '../../src/utils/dialog';
+import { speakPraise } from '../../src/utils/praise';
 import { Database } from '../../src/services/supabase';
 import UnlockModal from '../../src/components/child/UnlockModal';
 import { IntroMovie } from '../../src/components/child/IntroMovie';
@@ -274,6 +275,8 @@ export default function ChildTaskScreen() {
           current_points: pointsRef.current.current,
         });
         void patchHomeCacheAfterComplete(childId, task.id, res.points);
+        // 语音奖励：不识字的孩子靠听获得成就感（无声设备静默降级）
+        speakPraise(`真棒！${task.name}完成，加${res.points}颗星！`);
         // 跨篇章检查：既可能是海洋动物，也可能是恐龙
         const newAnimal = checkAnyNewUnlock(prevTotal, pointsRef.current.total);
         if (newAnimal) setTimeout(() => setUnlockAnimal(newAnimal), 400);
