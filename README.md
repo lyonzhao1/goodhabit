@@ -14,6 +14,11 @@
 - **积分奖励**：孩子用积分兑换家长设置的礼物，**兑换即时生效**（家长陪同完成，无需二次审批）
 - **双积分体系**：累计星星 `total_points` 驱动图鉴解锁（永不减少）；
   可用星星 `current_points` 用于兑换。行为扣分只扣可用星星，保护图鉴进度
+- **连续打卡火焰**：连续天数看得见，满 7 天 +20 加成；集齐 38 只后有终局荣誉+千星里程碑
+- **兑换闭环**：家长端「兑换记录」可勾「已兑现」、10 分钟内可撤销误兑换
+- **家长每周小结**：本周打卡天数/得星/兑换次数，晚饭时能具体地表扬
+- **账号安全**：忘记密码邮件找回；删除孩子需手输名字；调整积分单次上限 200
+- **适幼**：iPad 原生支持、打卡语音奖励、连续前台 20 分钟用眼休息提醒
 - **探险图鉴**：海洋篇 20 位 + 恐龙篇 18 位朋友，共用一条解锁阶梯（0~5550）；
   每只动物有专属配色氛围、会动的形象、科普图鉴和 10 秒中文语音故事短片
 - **中班任务模板**：按能力分组（生活自理/学习启蒙/运动健康/家务/情绪社交）一键添加，
@@ -76,6 +81,9 @@ node scripts/apply-migrations.mjs --verify    # 只做只读体检，不执行�
 | `005_security_hardening.sql` | RPC 鉴权硬化：清理旧版函数、修 NULL 绕过、收回 PUBLIC/anon 执行权限 |
 | `006_instant_redemption.sql` | 兑换即时生效：`request_redemption` 直接落成 confirmed，历史 pending 收口 |
 | `007_child_dashboard.sql` | 儿童端单请求数据面板：首页/星愿池各 3 个请求合并为 1 个 |
+| `008_server_timezone.sql` | 打卡日界线改服务端权威（children.timezone），堵改时区刷分 |
+| `009_fulfillment_and_undo.sql` | 兑换闭环：家长兑现勾选 mark_fulfilled + 误兑换 10 分钟撤销 undo_redemption |
+| `010_streak_and_weekly.sql` | 连续打卡火焰 + 满 7 天 +20 加成 + 家长每周小结 |
 
 > 注意 1：`SECURITY DEFINER` 函数默认对 `PUBLIC` 开放，所以每个 RPC 都要显式
 > `REVOKE ... FROM PUBLIC` 再 `GRANT ... TO authenticated`。
@@ -172,6 +180,7 @@ npm run deploy -- "本次改了什么"
 | `complete_task` | 打卡：分值由服务端读取，按客户端时区判重 |
 | `adjust_points` | 家长手动加减分（不允许扣成负数） |
 | `request_redemption` | 兑换即时成交：行锁防并发 + 校验积分/库存 + 扣分减库存写记录，同一事务 |
-| `child_dashboard` | 儿童端单请求数据面板（只读，归属校验写进 WHERE） |
+| `child_dashboard` | 儿童端单请求数据面板（只读，归属校验写进 WHERE），附带 streak+本周小结 |
+| `mark_fulfilled` / `undo_redemption` | 家长兑现勾选 / 误兑换 10 分钟内撤销退星 |
 | `confirm_redemption` / `cancel_redemption` | 历史审批流函数，保留兼容（客户端已不再调用） |
 | `set_pin` / `verify_pin` / `pin_status` | PIN 历史函数，保留兼容（客户端已不再调用） |
