@@ -19,6 +19,7 @@ import { COLORS } from '../../src/constants/theme';
 import { APP_ICONS, type AppIconKey } from '../../src/constants/icons';
 import { useModeStore } from '../../src/store/modeStore';
 import { StatusBar } from 'expo-status-bar';
+import RestReminder from '../../src/components/child/RestReminder';
 
 /** 长按多久才退出：1.5 秒，孩子随手一拍或短暂按住都不会触发 */
 const EXIT_HOLD_MS = 1500;
@@ -89,6 +90,7 @@ export default function ChildLayout() {
   return (
     <>
       <StatusBar style="light" />
+      <RestReminder />
       <Tabs
         screenOptions={{
           tabBarActiveTintColor: COLORS.primaryLight,
@@ -100,7 +102,7 @@ export default function ChildLayout() {
             height: 64,
             paddingBottom: 8,
           },
-          tabBarLabelStyle: { fontSize: 12, fontWeight: '600' },
+          tabBarLabelStyle: { fontSize: 13, fontWeight: '600' },
           headerShown: true,
           headerStyle: { backgroundColor: COLORS.nightSky },
           headerTintColor: '#fff',

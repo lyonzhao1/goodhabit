@@ -461,5 +461,5 @@ const styles = StyleSheet.create({
   historyStatus: { fontSize: FONTS.tiny, fontWeight: '600', marginTop: 1 },
   historyRight: { alignItems: 'flex-end' },
   historyCost: { fontSize: FONTS.small, fontWeight: '700', color: COLORS.accent },
-  historyDate: { fontSize: 11, color: 'rgba(255,255,255,0.4)', marginTop: 2 },
+  historyDate: { fontSize: 12, color: 'rgba(255,255,255,0.7)', marginTop: 2 },
 });

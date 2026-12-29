@@ -36,7 +36,7 @@ export default function ParentLayout() {
           height: 64,
           paddingBottom: 8,
         },
-        tabBarLabelStyle: { fontSize: 12, fontWeight: '600' },
+        tabBarLabelStyle: { fontSize: 13, fontWeight: '600' },
         headerShown: false,
       }}
     >

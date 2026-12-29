@@ -486,7 +486,7 @@ const styles = StyleSheet.create({
   },
   cardPressed: { transform: [{ scale: 0.95 }], opacity: 0.88 },
   creatureDisc: { alignItems: 'center', justifyContent: 'center' },
-  cardName: { fontSize: FONTS.tiny, fontWeight: '700', marginTop: 2 },
+  cardName: { fontSize: FONTS.small, fontWeight: '700', marginTop: 2 },
   cardNameOn: { color: COLORS.textPrimary },
   cardNameOff: { color: 'rgba(255,255,255,0.8)' },
   cardPoints: {
@@ -495,7 +495,7 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.full,
     backgroundColor: 'rgba(255,255,255,0.16)',
   },
-  cardPointsText: { fontSize: 11, color: 'rgba(255,255,255,0.8)', fontWeight: '700' },
+  cardPointsText: { fontSize: 12, color: 'rgba(255,255,255,0.85)', fontWeight: '700' },
   pressed: { opacity: 0.85 },
 
   // 未解锁：形象看得清（半透明「沉睡」感），锁挂在右上角不挡脸
