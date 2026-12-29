@@ -16,15 +16,29 @@ test('18 只恐龙全部有专属字形，且字形在字体字形表中存在',
   assert.equal(new Set(used).size, used.length);
 });
 
-test('海马使用专属字形（Unicode 没有海马 emoji，原来错配成马）', () => {
-  const seahorse = OCEAN_ANIMALS.find((a) => a.name === '海马');
-  assert.ok(seahorse);
-  assert.equal(seahorse.glyph, 'seahorse');
-  assert.ok('seahorse' in DINO_GLYPHS);
+test('海洋篇 6 个无对应/错配 emoji 的动物使用专属字形', () => {
+  // 海马原来错配成马；扇贝错配成螺旋海螺；其余 4 个 emoji 不传神
+  const expect: Record<string, string> = {
+    海马: 'seahorse',
+    海星: 'starfish',
+    扇贝: 'scallop',
+    锤头鲨: 'hammerhead',
+    灯笼鱼: 'anglerfish',
+    虎鲸: 'orca',
+  };
+  for (const [name, glyph] of Object.entries(expect)) {
+    const animal = OCEAN_ANIMALS.find((a) => a.name === name);
+    assert.ok(animal, `缺少 ${name}`);
+    assert.equal(animal.glyph, glyph);
+    assert.ok(glyph in DINO_GLYPHS);
+  }
+  // 其余海洋动物保留 emoji（形象本身正确），不强制字形
+  const withGlyph = OCEAN_ANIMALS.filter((a) => a.glyph);
+  assert.equal(withGlyph.length, 6);
 });
 
 test('字形表与字体文件码点一致（E001 起连续）', () => {
   const codes = Object.values(DINO_GLYPHS);
-  assert.equal(codes.length, 19);
+  assert.equal(codes.length, 24);
   codes.forEach((c, i) => assert.equal(c, 0xe001 + i));
 });
