@@ -235,6 +235,8 @@ export default function OceanScreen() {
           <View style={styles.grid}>
             {creatures.map((creature, index) => {
               const unlocked = unlockedIds.has(creature.id);
+              // 「下一位」高亮：让孩子一眼看到再努力一点就能见到谁
+              const isNext = chapterProgress.next?.id === creature.id;
               // 海洋动物的运动方式在图鉴数据里，恐龙则直接写在自身数据上
               const motion: AnimalMotion =
                 chapter === 'ocean'
@@ -256,7 +258,16 @@ export default function OceanScreen() {
                             backgroundColor: 'rgba(255,255,255,0.94)',
                             borderColor: hexToRgba(creature.color, 0.55),
                           }
-                        : { backgroundColor: 'rgba(255,255,255,0.14)' },
+                        : isNext
+                          ? {
+                              backgroundColor: 'rgba(255,255,255,0.22)',
+                              borderColor: CHAPTER_BG[chapter].accent,
+                              borderWidth: 2,
+                            }
+                          : {
+                              backgroundColor: 'rgba(255,255,255,0.16)',
+                              borderColor: 'rgba(255,255,255,0.3)',
+                            },
                       pressed && styles.cardPressed,
                     ]}
                   >
@@ -283,12 +294,13 @@ export default function OceanScreen() {
                       </View>
                     ) : (
                       <View style={styles.lockedWrap}>
-                        {/* 极淡轮廓：让孩子知道「这里有东西」但看不清是什么 */}
+                        {/* 看得清的「沉睡」形象：孩子知道自己在为谁努力，
+                            小锁挂在角落而不是挡住脸 */}
                         <Text style={[styles.lockedEmoji, { fontSize: cardSize * 0.36 }]}>
                           {creature.emoji}
                         </Text>
                         <View style={styles.lockBadge}>
-                          <Ionicons name={APP_ICONS.lock} size={13} color="#FFFFFF" />
+                          <Ionicons name={APP_ICONS.lock} size={11} color="#FFFFFF" />
                         </View>
                       </View>
                     )}
@@ -297,7 +309,7 @@ export default function OceanScreen() {
                       style={[styles.cardName, unlocked ? styles.cardNameOn : styles.cardNameOff]}
                       numberOfLines={1}
                     >
-                      {unlocked ? creature.name : '？？？'}
+                      {creature.name}
                     </Text>
 
                     <View
@@ -443,7 +455,7 @@ const styles = StyleSheet.create({
   creatureDisc: { alignItems: 'center', justifyContent: 'center' },
   cardName: { fontSize: FONTS.tiny, fontWeight: '700', marginTop: 2 },
   cardNameOn: { color: COLORS.textPrimary },
-  cardNameOff: { color: 'rgba(255,255,255,0.55)' },
+  cardNameOff: { color: 'rgba(255,255,255,0.8)' },
   cardPoints: {
     paddingHorizontal: 7,
     paddingVertical: 2,
@@ -453,15 +465,19 @@ const styles = StyleSheet.create({
   cardPointsText: { fontSize: 11, color: 'rgba(255,255,255,0.8)', fontWeight: '700' },
   pressed: { opacity: 0.85 },
 
-  // 未解锁
+  // 未解锁：形象看得清（半透明「沉睡」感），锁挂在右上角不挡脸
   lockedWrap: { alignItems: 'center', justifyContent: 'center' },
-  lockedEmoji: { opacity: 0.16 },
+  lockedEmoji: { opacity: 0.55 },
   lockBadge: {
     position: 'absolute',
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: 'rgba(10,31,51,0.5)',
+    top: -6,
+    right: -10,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: 'rgba(10,31,51,0.75)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.35)',
     alignItems: 'center',
     justifyContent: 'center',
   },

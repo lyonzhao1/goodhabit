@@ -149,9 +149,10 @@ export function CreatureDossier({
                   </>
                 ) : (
                   <View style={styles.lockedStage}>
+                    {/* 看得清的「沉睡」形象：孩子知道自己在为谁努力 */}
                     <Text style={styles.lockedSilhouette}>{creature.emoji}</Text>
                     <View style={styles.lockBadge}>
-                      <Ionicons name={APP_ICONS.lock} size={26} color="#FFFFFF" />
+                      <Ionicons name={APP_ICONS.lock} size={18} color="#FFFFFF" />
                     </View>
                   </View>
                 )}
@@ -159,7 +160,7 @@ export function CreatureDossier({
 
               {/* ===== 名字与分类 ===== */}
               <Animated.View entering={FadeInDown.delay(140).duration(320)} style={styles.titleBlock}>
-                <Text style={styles.name}>{creature.unlocked ? creature.name : '？？？'}</Text>
+                <Text style={styles.name}>{creature.name}</Text>
                 {creature.unlocked && creature.enName ? (
                   <Text style={[styles.enName, { color: creature.color }]}>{creature.enName}</Text>
                 ) : null}
@@ -384,13 +385,17 @@ const styles = StyleSheet.create({
     borderWidth: 2,
   },
   lockedStage: { alignItems: 'center', justifyContent: 'center' },
-  lockedSilhouette: { fontSize: 88, opacity: 0.16 },
+  lockedSilhouette: { fontSize: 88, opacity: 0.5 },
   lockBadge: {
     position: 'absolute',
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: 'rgba(10,31,51,0.55)',
+    right: -8,
+    bottom: 0,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(10,31,51,0.75)',
+    borderWidth: 1.5,
+    borderColor: 'rgba(255,255,255,0.4)',
     alignItems: 'center',
     justifyContent: 'center',
   },
