@@ -1,6 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase, Database } from './supabase';
-import { getLocalToday } from './taskService';
+import { getLocalToday, getTasks, getTodayCompletions } from './taskService';
+import { getChild } from './childService';
+import { getActiveRewardsForChild, getRedemptionHistory } from './rewardService';
 
 /**
  * 儿童端数据面板：一次 RPC 取齐「孩子 + 任务 + 今日完成（+ 礼物 + 兑换历史）」。
@@ -63,6 +65,36 @@ async function writeCache(
   }
 }
 
+/**
+ * 过渡兜底：线上库还没执行迁移 007（没有 child_dashboard 函数）时，
+ * 退回旧的多请求路径拼装同样的数据。本地预览连线上库、以及 OTA 与迁移
+ * 的执行顺序出现意外时，儿童端都不会白屏。迁移装好后此分支不再触发。
+ */
+async function fetchLegacyDashboard(
+  childId: string,
+  includeShop: boolean
+): Promise<ChildDashboard> {
+  const [child, tasks, completed] = await Promise.all([
+    getChild(childId),
+    getTasks(childId),
+    getTodayCompletions(childId),
+  ]);
+  const dashboard: ChildDashboard = {
+    child,
+    tasks,
+    completed_today: completed,
+  };
+  if (includeShop) {
+    const [rewards, redemptions] = await Promise.all([
+      getActiveRewardsForChild(child.parent_id),
+      getRedemptionHistory(childId),
+    ]);
+    dashboard.rewards = rewards;
+    dashboard.redemptions = redemptions;
+  }
+  return dashboard;
+}
+
 /** 拉取最新面板数据（单请求），成功后写入缓存 */
 export async function fetchChildDashboard(
   childId: string,
@@ -74,8 +106,17 @@ export async function fetchChildDashboard(
     p_timezone: tz,
     p_include_shop: includeShop,
   });
-  if (error) throw error;
-  const dashboard = data as ChildDashboard;
+  let dashboard: ChildDashboard;
+  if (error) {
+    // PGRST202 = PostgREST 找不到函数（迁移 007 未执行）
+    const notDeployed =
+      (error as { code?: string }).code === 'PGRST202' ||
+      error.message?.includes('child_dashboard');
+    if (!notDeployed) throw error;
+    dashboard = await fetchLegacyDashboard(childId, includeShop);
+  } else {
+    dashboard = data as ChildDashboard;
+  }
   // 写缓存不阻塞返回
   void writeCache(childId, includeShop, dashboard);
   return dashboard;
