@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router, Link } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { signIn } from '../../src/services/authService';
@@ -49,12 +50,24 @@ function FloatingStar({ emoji, index }: { emoji: string; index: number }) {
   );
 }
 
+// 记住上次登录邮箱（非敏感），万一真要重登也是一 tap；密码绝不落地
+const LAST_EMAIL_KEY = 'goodhabit-last-email';
+
 export default function LoginScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const { setSession } = useAuthStore();
   const { setMode } = useModeStore();
+
+  // 自动填上次邮箱
+  useEffect(() => {
+    AsyncStorage.getItem(LAST_EMAIL_KEY)
+      .then((v) => {
+        if (v) setEmail(v);
+      })
+      .catch(() => {});
+  }, []);
 
   // 星星闪烁装饰动画
   const twinkle = useRef(new Animated.Value(0)).current;
@@ -81,6 +94,8 @@ export default function LoginScreen() {
         return;
       }
       setSession(data.session);
+      // 记住邮箱供下次自动填（密码不存）
+      AsyncStorage.setItem(LAST_EMAIL_KEY, email.trim()).catch(() => {});
       // 登录成功一律回到家长模式（儿童模式可能是上次持久化残留的）
       setMode('parent');
       router.replace('/(parent)');
