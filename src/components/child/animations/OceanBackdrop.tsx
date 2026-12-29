@@ -58,9 +58,13 @@ function Bubble({
     );
   }, [config.delay, config.duration]);
 
+  // 用 translateY 而非 bottom 做上浮：bottom 是布局属性，每帧触发 native 布局；
+  // transform 走合成线程，低端平板不掉帧
   const style = useAnimatedStyle(() => ({
-    bottom: interpolate(rise.value, [0, 1], [-config.size, height + config.size]),
-    transform: [{ translateX: interpolate(sway.value, [0, 1], [-config.sway, config.sway]) }],
+    transform: [
+      { translateY: interpolate(rise.value, [0, 1], [0, -(height + config.size * 2)]) },
+      { translateX: interpolate(sway.value, [0, 1], [-config.sway, config.sway]) },
+    ],
     // 刚出现和快消失时淡入淡出，避免气泡凭空出现或突然消失
     opacity: interpolate(rise.value, [0, 0.08, 0.75, 1], [0, 0.6, 0.4, 0]),
   }));
@@ -72,6 +76,7 @@ function Bubble({
         styles.bubble,
         {
           left: config.left,
+          bottom: -config.size,
           width: config.size,
           height: config.size,
           borderRadius: config.size / 2,

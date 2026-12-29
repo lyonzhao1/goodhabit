@@ -1,0 +1,26 @@
+name: CI
+
+# 质量闸门：每次推送/PR 自动跑类型检查与核心逻辑测试。
+# 背景：OTA 直发（ON_LOAD）意味着坏代码可能无门槛推到所有设备，
+# 必须在提交侧拦住类型错误与逻辑回归。
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: 安装依赖
+        run: npm ci
+      - name: 类型检查
+        run: npm run typecheck
+      - name: 核心逻辑不变量测试
+        run: npm test

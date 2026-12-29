@@ -136,9 +136,9 @@ export async function patchHomeCacheAfterComplete(
     if (!raw) return;
     const cached = JSON.parse(raw) as CachedDashboard;
     if (cached.cachedDate !== getLocalToday()) return;
-    if (!cached.completed_today.includes(taskId)) {
-      cached.completed_today.push(taskId);
-    }
+    // 快照可能已含本次打卡（后台校验先落缓存）：只在缺失时补，避免积分虚增
+    if (cached.completed_today.includes(taskId)) return;
+    cached.completed_today.push(taskId);
     cached.child.current_points += points;
     cached.child.total_points += points;
     await AsyncStorage.setItem(cacheKey(childId, false), JSON.stringify(cached));

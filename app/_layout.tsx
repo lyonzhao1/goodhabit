@@ -11,6 +11,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { supabase, onSessionInvalidated } from '../src/services/supabase';
 import { useAuthStore } from '../src/store/authStore';
 import { useModeStore } from '../src/store/modeStore';
+import ErrorBoundary from '../src/components/common/ErrorBoundary';
 import { View, ActivityIndicator, Text, StyleSheet, Alert } from 'react-native';
 import { COLORS, FONTS } from '../src/constants/theme';
 
@@ -50,6 +51,8 @@ function AuthGuard() {
     // 先监听状态变化，确保不遗漏
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       sessionFetched.current = true;
+      // 重新登录成功后复位「已提示」标志，否则第二次会话过期会静默卡死
+      if (session) sessionInvalidNotified.current = false;
       setSession(session);
     });
 
@@ -113,7 +116,9 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <StatusBar style="dark" />
-        <AuthGuard />
+        <ErrorBoundary>
+          <AuthGuard />
+        </ErrorBoundary>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

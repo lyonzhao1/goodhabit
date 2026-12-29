@@ -21,7 +21,13 @@ export async function addChild(
 ): Promise<Child> {
   const { data, error } = await supabase
     .from('children')
-    .insert({ parent_id: parentId, name, avatar_color: avatarColor })
+    .insert({
+      parent_id: parentId,
+      name,
+      avatar_color: avatarColor,
+      // 建孩子时固定日界线时区，之后服务端以此判重（防改时区刷分）
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    })
     .select()
     .single();
   if (error) throw error;

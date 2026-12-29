@@ -54,6 +54,8 @@ export default function ChildShopScreen() {
   const [currentPoints, setCurrentPoints] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [redeeming, setRedeeming] = useState<string | null>(null);
+  // 加载失败且无数据：显示「网络不好+重试」，不误导成「没有心愿」
+  const [loadFailed, setLoadFailed] = useState(false);
 
   // 用 useWindowDimensions 而不是模块级的 Dimensions.get，
   // 保证 Web 端窗口变化 / 折叠屏展开后网格宽度会重新计算
@@ -80,6 +82,7 @@ export default function ChildShopScreen() {
 
   function applyShop(d: ChildDashboard) {
     if (!selectedChild) return;
+    setLoadFailed(false);
     setRewards(d.rewards ?? []);
     setHistory(d.redemptions ?? []);
     setCurrentPoints(d.child.current_points);
@@ -98,6 +101,7 @@ export default function ChildShopScreen() {
       applyShop(fresh);
     } catch (e: any) {
       console.error('[ChildShop] loadData error:', e);
+      setLoadFailed(true);
     }
   }
 
@@ -256,8 +260,21 @@ export default function ChildShopScreen() {
           <Text style={styles.sectionCount}>{rewards.length} 个心愿</Text>
         </View>
 
+        {/* 加载失败且无数据：说人话 + 重试入口 */}
+        {loadFailed && rewards.length === 0 && (
+          <View style={styles.emptyCard}>
+            <Ionicons name={APP_ICONS.alert} size={40} color={COLORS.warning} />
+            <Text style={styles.emptyTitle}>网络有点慢，心愿没取到</Text>
+            <Text style={styles.emptyDesc}>检查一下网络，点下面再试一次</Text>
+            <TouchableOpacity style={styles.retryBtn} onPress={loadData} accessibilityRole="button">
+              <Ionicons name={APP_ICONS.refresh} size={16} color="#FFFFFF" />
+              <Text style={styles.retryBtnText}>重试</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
         {/* 礼物网格 */}
-        {rewards.length === 0 ? (
+        {rewards.length === 0 && !loadFailed ? (
           <View style={styles.emptyCard}>
             <Ionicons name={APP_ICONS.tabWish} size={44} color={COLORS.primaryLight} />
             <Text style={styles.emptyTitle}>还没有心愿呢</Text>
@@ -352,6 +369,16 @@ const styles = StyleSheet.create({
 
   // 空状态
   emptyCard: { alignItems: 'center', paddingVertical: SPACING.xxl, gap: SPACING.sm },
+  retryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: COLORS.primary,
+    paddingHorizontal: SPACING.xl,
+    paddingVertical: SPACING.sm + 2,
+    borderRadius: RADIUS.full,
+  },
+  retryBtnText: { color: '#FFFFFF', fontSize: FONTS.small, fontWeight: '800' },
   emptyTitle: { fontSize: FONTS.large, fontWeight: '700', color: '#FFFFFF' },
   emptyDesc: { fontSize: FONTS.small, color: 'rgba(255,255,255,0.6)', marginTop: 4 },
 

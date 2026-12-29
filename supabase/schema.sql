@@ -31,6 +31,8 @@ CREATE TABLE IF NOT EXISTS children (
   parent_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
   avatar_color TEXT NOT NULL DEFAULT '#4A90D9',
+  -- 打卡日界线时区（建孩子时写入一次；服务端权威，防改时区刷分，见迁移 008）
+  timezone TEXT NOT NULL DEFAULT 'Asia/Shanghai',
   total_points INTEGER NOT NULL DEFAULT 0,
   current_points INTEGER NOT NULL DEFAULT 0,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -206,7 +208,7 @@ CREATE POLICY "adjustments_select" ON point_adjustments FOR SELECT USING (auth.u
 CREATE OR REPLACE FUNCTION complete_task(
   p_task_id UUID,
   p_child_id UUID,
-  p_timezone TEXT DEFAULT 'UTC'
+  p_timezone TEXT DEFAULT 'UTC' -- 历史参数，保留签名兼容；不再参与计算（迁移 008）
 )
 RETURNS JSON
 LANGUAGE plpgsql
@@ -220,8 +222,16 @@ DECLARE
   v_task RECORD;
   v_child RECORD;
 BEGIN
-  -- 按客户端时区计算"今天"（解决 UTC 导致中国用户日界线变成早上 8 点的问题）
-  v_today := timezone(p_timezone, now())::date;
+  -- 校验孩子归属：当前用户必须是该孩子的家长（鉴权写进 WHERE）
+  SELECT id, timezone INTO v_child
+  FROM children
+  WHERE id = p_child_id AND parent_id = auth.uid();
+  IF NOT FOUND THEN
+    RAISE EXCEPTION '孩子档案不存在';
+  END IF;
+
+  -- 「今天」按孩子档案的固定时区计算：客户端改时区无法重复打卡
+  v_today := timezone(v_child.timezone, now())::date;
 
   -- 校验任务：存在、启用中、且属于该孩子
   SELECT id, points INTO v_task
@@ -229,14 +239,6 @@ BEGIN
   WHERE id = p_task_id AND child_id = p_child_id AND is_active = true;
   IF NOT FOUND THEN
     RAISE EXCEPTION '任务不存在';
-  END IF;
-
-  -- 校验孩子归属：当前用户必须是该孩子的家长
-  SELECT id INTO v_child
-  FROM children
-  WHERE id = p_child_id AND parent_id = auth.uid();
-  IF NOT FOUND THEN
-    RAISE EXCEPTION '孩子档案不存在';
   END IF;
 
   -- 防重复打卡：同一任务同一孩子同一天只能完成一次
@@ -431,21 +433,22 @@ DECLARE
   v_child_points INTEGER;
   v_reward_stock INTEGER;
 BEGIN
-  -- 获取兑换记录（加锁）
+  -- 显式未登录守卫（与迁移 005 一致：!= auth.uid() 在未登录时为 NULL 会绕过）
+  IF auth.uid() IS NULL THEN
+    RAISE EXCEPTION '未登录';
+  END IF;
+
+  -- 获取兑换记录（加锁）；鉴权写进 WHERE
   SELECT r.*, c.parent_id
   INTO v_redemption
   FROM reward_redemptions r
   JOIN children c ON c.id = r.child_id
   WHERE r.id = p_redemption_id
+    AND c.parent_id = auth.uid()
   FOR UPDATE OF r;
 
   IF NOT FOUND THEN
-    RAISE EXCEPTION '兑换记录不存在';
-  END IF;
-
-  -- 鉴权：验证当前用户是该孩子的家长
-  IF v_redemption.parent_id != auth.uid() THEN
-    RAISE EXCEPTION '无权限：该孩子不属于当前用户';
+    RAISE EXCEPTION '兑换记录不存在或无权操作';
   END IF;
 
   -- 检查状态：只有 pending 状态可以确认
@@ -519,20 +522,21 @@ AS $$
 DECLARE
   v_redemption RECORD;
 BEGIN
+  -- 显式未登录守卫（与迁移 005 一致）
+  IF auth.uid() IS NULL THEN
+    RAISE EXCEPTION '未登录';
+  END IF;
+
   SELECT r.*, c.parent_id
   INTO v_redemption
   FROM reward_redemptions r
   JOIN children c ON c.id = r.child_id
   WHERE r.id = p_redemption_id
+    AND c.parent_id = auth.uid()
   FOR UPDATE OF r;
 
   IF NOT FOUND THEN
-    RAISE EXCEPTION '兑换记录不存在';
-  END IF;
-
-  -- 鉴权：验证当前用户是该孩子的家长
-  IF v_redemption.parent_id != auth.uid() THEN
-    RAISE EXCEPTION '无权限：该孩子不属于当前用户';
+    RAISE EXCEPTION '兑换记录不存在或无权操作';
   END IF;
 
   IF v_redemption.status != 'pending' THEN
@@ -753,7 +757,7 @@ GRANT SELECT (id, email, created_at, updated_at) ON profiles TO anon;
 -- ========================
 CREATE OR REPLACE FUNCTION child_dashboard(
   p_child_id UUID,
-  p_timezone TEXT DEFAULT 'UTC',
+  p_timezone TEXT DEFAULT 'UTC', -- 历史参数，保留签名兼容；不再参与计算（迁移 008）
   p_include_shop BOOLEAN DEFAULT false
 )
 RETURNS JSON
@@ -774,8 +778,8 @@ BEGIN
     RAISE EXCEPTION '孩子档案不存在';
   END IF;
 
-  -- 「今天」按客户端时区计算，与 complete_task 的日界线保持一致
-  v_today := timezone(p_timezone, now())::date;
+  -- 「今天」按孩子档案时区计算，与 complete_task 的日界线保持一致
+  v_today := timezone(v_child.timezone, now())::date;
 
   SELECT json_build_object(
     'child', row_to_json(v_child),

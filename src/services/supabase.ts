@@ -34,6 +34,22 @@ export function onSessionInvalidated(handler: InvalidSessionHandler): void {
 
 const baseFetch = globalThis.fetch.bind(globalThis);
 
+// 刷新合流（single-flight）：N 个并发 401 只触发一次 refreshSession，
+// 避免无谓地连续轮换 refresh token（Supabase 有复用检测，轮换放大是风险源）
+let refreshing: Promise<string | null> | null = null;
+function refreshOnce(): Promise<string | null> {
+  if (!refreshing) {
+    refreshing = supabase.auth
+      .refreshSession()
+      .then(({ data, error }) => (error ? null : data.session?.access_token ?? null))
+      .catch(() => null)
+      .finally(() => {
+        refreshing = null;
+      });
+  }
+  return refreshing;
+}
+
 const guardedFetch: typeof globalThis.fetch = async (input, init) => {
   const url =
     typeof input === 'string' ? input : input instanceof URL ? input.href : String(input.url);
@@ -42,14 +58,14 @@ const guardedFetch: typeof globalThis.fetch = async (input, init) => {
   let response = await baseFetch(input as RequestInfo, init);
 
   if (isDataRequest && response.status === 401) {
-    try {
-      const { error } = await supabase.auth.refreshSession();
-      if (!error) {
-        // 拿到新 token 后重试一次原请求
-        response = await baseFetch(input as RequestInfo, init);
-      }
-    } catch {
-      // 刷新失败按会话失效处理
+    const token = await refreshOnce();
+    if (token) {
+      // 关键：supabase-js 在调用前已经把旧 token 注入 init.headers，
+      // 原样重试会带着过期 JWT 再次 401，反而把刚刷新的有效会话判死。
+      // 这里用新 token 重建 Authorization 头再重试。
+      const headers = new Headers(init?.headers);
+      headers.set('Authorization', `Bearer ${token}`);
+      response = await baseFetch(input as RequestInfo, { ...init, headers });
     }
 
     if (response.status === 401) {
@@ -92,6 +108,8 @@ export type Database = {
     parent_id: string;
     name: string;
     avatar_color: string;
+    // 打卡日界线时区（服务端权威，见迁移 008）
+    timezone: string;
     total_points: number;
     current_points: number;
     created_at: string;

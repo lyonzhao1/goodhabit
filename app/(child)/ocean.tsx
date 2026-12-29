@@ -63,6 +63,8 @@ export default function OceanScreen() {
   const { children, updateChild } = useChildStore();
   const { width } = useWindowDimensions();
   const [chapter, setChapter] = useState<ChapterKey>('ocean');
+  // 滚动时暂停网格动物动画（LivingAnimal 的 active 开关），省电防掉帧
+  const [scrolling, setScrolling] = useState(false);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   /** 正在播放 10 秒短片的收集物（关闭图鉴后仍要保留，故单独存） */
   const [intro, setIntro] = useState<{ chapter: ChapterKey; id: number } | null>(null);
@@ -144,6 +146,10 @@ export default function OceanScreen() {
         <ScrollView
           contentContainerStyle={styles.content}
           showsVerticalScrollIndicator={false}
+          onScrollBeginDrag={() => setScrolling(true)}
+          onMomentumScrollBegin={() => setScrolling(true)}
+          onMomentumScrollEnd={() => setScrolling(false)}
+          onScrollEndDrag={() => setScrolling(false)}
         >
           {/* ===== 头部：当前篇章进度 ===== */}
           <Animated.View entering={FadeInDown.duration(380)} style={styles.headerCard}>
@@ -295,6 +301,7 @@ export default function OceanScreen() {
                           size={cardSize * 0.34}
                           intensity={0.45}
                           glowColor={creature.color}
+                          active={!scrolling}
                         />
                       </View>
                     ) : (

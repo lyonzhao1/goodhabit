@@ -140,6 +140,14 @@ export function IntroMovie({ dossier, onClose }: Props) {
   const [paused, setPaused] = useState(false);
   const [done, setDone] = useState(false);
 
+  // 换片重置播放状态：index/paused/done 是组件级 state，
+  // 不重置的话第二部短片会「开播即剧终」（停在上一部的完成态）
+  useEffect(() => {
+    setIndex(0);
+    setPaused(false);
+    setDone(false);
+  }, [dossier?.id]);
+
   // 换片时查一次设备语音，后续每一幕复用
   useEffect(() => {
     if (!dossier) return;

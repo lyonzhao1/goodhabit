@@ -161,6 +161,10 @@ export default function ChildTaskScreen() {
   const pointsRef = useRef({ total: 0, current: 0 });
   // 在途的乐观打卡（taskId → 分值）：后台校验返回时不能把它们的完成状态冲掉
   const optimisticRef = useRef<Map<string, number>>(new Map());
+  // 已被后台校验「补偿进镜像」的打卡：commit 时不能再加一次，防双倍累加
+  const compensatedRef = useRef<Set<string>>(new Set());
+  // 加载失败且无数据：显示「网络不好+重试」，而不是误导性的「没有任务」
+  const [loadFailed, setLoadFailed] = useState(false);
   // 等「星星落地」再执行的提交函数（让数字滚动发生在星星到达之后）
   const pendingCommitsRef = useRef<(() => void)[]>([]);
   // 拉取序号：跨天刷新、回到前台刷新、下拉刷新可能重叠，只认最新一次结果
@@ -179,8 +183,10 @@ export default function ChildTaskScreen() {
         completed.add(id);
         total += pts;
         current += pts;
+        compensatedRef.current.add(id);
       }
     });
+    setLoadFailed(false);
     setTasks(d.tasks.filter((t) => t.is_active));
     setCompletedIds([...completed]);
     pointsRef.current = { total, current };
@@ -203,6 +209,7 @@ export default function ChildTaskScreen() {
       applyDashboard(fresh);
     } catch (e: any) {
       console.error('[ChildTask] loadData error:', e);
+      setLoadFailed(true);
     }
   }
 
@@ -248,11 +255,18 @@ export default function ChildTaskScreen() {
     const commit = async () => {
       const res = await confirmation;
       optimisticRef.current.delete(task.id);
+      const compensated = compensatedRef.current.delete(task.id);
       if (res.ok) {
-        const prevTotal = pointsRef.current.total;
+        // 后台校验若已把这次分值补进镜像，这里就不再累加（防双倍）
+        const newTotal = compensated
+          ? pointsRef.current.total
+          : pointsRef.current.total + res.points;
+        const prevTotal = newTotal - res.points;
         pointsRef.current = {
-          total: prevTotal + res.points,
-          current: pointsRef.current.current + res.points,
+          total: newTotal,
+          current: compensated
+            ? pointsRef.current.current
+            : pointsRef.current.current + res.points,
         };
         setChildPoints(pointsRef.current);
         updateChild(childId, {
@@ -433,8 +447,21 @@ export default function ChildTaskScreen() {
           </Animated.View>
         )}
 
+        {/* 加载失败且无数据：说人话 + 重试入口，不误导成「没有任务」 */}
+        {loadFailed && tasks.length === 0 && (
+          <View style={styles.emptyCard}>
+            <Ionicons name={APP_ICONS.alert} size={40} color={COLORS.warning} />
+            <Text style={styles.emptyText}>网络有点慢，任务没取到</Text>
+            <Text style={styles.emptyDesc}>检查一下网络，点下面再试一次</Text>
+            <TouchableOpacity style={styles.retryBtn} onPress={loadData} accessibilityRole="button">
+              <Ionicons name={APP_ICONS.refresh} size={16} color="#FFFFFF" />
+              <Text style={styles.retryBtnText}>重试</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
         {/* 任务列表 */}
-        {tasks.length === 0 ? (
+        {tasks.length === 0 && !loadFailed ? (
           <View style={styles.emptyCard}>
             <Ionicons name={APP_ICONS.tabStar} size={44} color={COLORS.accent} />
             <Text style={styles.emptyText}>爸爸妈妈还没设置任务哦</Text>
@@ -562,7 +589,18 @@ const styles = StyleSheet.create({
   allDoneDesc: { fontSize: FONTS.regular, color: 'rgba(255,255,255,0.8)', marginTop: 4 },
 
   // 空状态
-  emptyCard: { alignItems: 'center', paddingVertical: SPACING.xxl },
+  emptyCard: { alignItems: 'center', paddingVertical: SPACING.xxl, gap: 4 },
+  retryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: SPACING.sm,
+    backgroundColor: COLORS.primary,
+    paddingHorizontal: SPACING.xl,
+    paddingVertical: SPACING.sm + 2,
+    borderRadius: RADIUS.full,
+  },
+  retryBtnText: { color: '#FFFFFF', fontSize: FONTS.small, fontWeight: '800' },
   emptyEmoji: { fontSize: 60, marginBottom: SPACING.sm },
   emptyText: { fontSize: FONTS.regular, fontWeight: '600', color: '#FFFFFF' },
   emptyDesc: { fontSize: FONTS.small, color: 'rgba(255,255,255,0.6)', marginTop: 4 },

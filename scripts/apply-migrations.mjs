@@ -40,6 +40,7 @@ const EXPECTED_RPCS = [
 
 // 迁移执行后应存在的列，用于体检
 const EXPECTED_COLUMNS = [
+  ['children', 'timezone'],
   ['tasks', 'icon'],
   ['rewards', 'icon'],
   ['rewards', 'auto_confirm'],
