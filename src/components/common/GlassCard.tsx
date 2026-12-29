@@ -22,7 +22,7 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.lg,
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.2)',
-    shadowColor: 'rgba(124, 92, 252, 0.3)',
+    shadowColor: 'rgba(19, 121, 111, 0.3)',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 1,
     shadowRadius: 12,

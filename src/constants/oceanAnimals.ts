@@ -37,19 +37,19 @@ const LEGACY_ION: Record<number, IoniconName> = {
  */
 export const USE_LEGACY_EMOJI = false;
 
-/** 获取收集物的展示图标：专属字形 > emoji > 老设备矢量降级 */
+/** 获取收集物的展示图标：绘本贴纸 > 专属字形 > emoji > 老设备矢量降级 */
 export function getAnimalVisual(
   animal: Pick<OceanAnimal, 'id' | 'emoji'> & { glyph?: string }
 ): IconSpec {
   // 有专属矢量字形的（恐龙全部、海马）优先用字形：名字与形象一一对应
   if (animal.glyph) {
-    return { dino: animal.glyph as IconSpec['dino'] };
+    return { friendId: animal.id, dino: animal.glyph as IconSpec['dino'] };
   }
   const ion = LEGACY_ION[animal.id];
   if (USE_LEGACY_EMOJI && ion) {
-    return { ion };
+    return { friendId: animal.id, ion };
   }
-  return { emoji: animal.emoji };
+  return { friendId: animal.id, emoji: animal.emoji };
 }
 
 export const OCEAN_ANIMALS: OceanAnimal[] = [

@@ -193,7 +193,7 @@ export default function ParentHomeScreen() {
                   accessibilityLabel={`把设备交给 ${child.name}，进入儿童模式`}
                 >
                   <LinearGradient
-                    colors={['#7C5CFC', '#A78BFA']}
+                    colors={['#13796F', '#42B59F']}
                     start={{ x: 0, y: 0 }}
                     end={{ x: 1, y: 0 }}
                     style={styles.playBtn}

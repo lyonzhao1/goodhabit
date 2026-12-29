@@ -28,6 +28,7 @@ import {
 } from '../../constants/collectibles';
 import { FONTS, RADIUS, SPACING, hexToRgba, readableOn, lighten } from '../../constants/theme';
 import { APP_ICONS } from '../../constants/icons';
+import { getIntroScript } from '../../constants/introScripts';
 import VisualIcon from '../common/VisualIcon';
 
 /**
@@ -67,7 +68,7 @@ function makeConfetti(animal: Collectible, screenW: number): ConfettiSeed[] {
     seed = (seed * 9301 + 49297) % 233280;
     return seed / 233280;
   };
-  const palette = [animal.color, '#FFD93D', '#FFFFFF', '#F0ABFC', lighten(animal.color, 0.35)];
+  const palette = [animal.color, '#FFD93D', '#FFFFFF', '#FFAC85', lighten(animal.color, 0.35)];
   return Array.from({ length: 16 }, (_, i) => ({
     left: rand(),
     delay: rand() * 650,
@@ -221,7 +222,6 @@ function UnlockModal({ visible, animal, onClose, onWatchIntro }: UnlockModalProp
 
           {/* 篇章徽章 */}
           <Animated.View entering={FadeIn.delay(150)} style={[styles.chapterChip, { backgroundColor: hexToRgba(animal.color, 0.16) }]}>
-            <Text style={styles.chapterEmoji}>{chapter.emoji}</Text>
             <Text style={[styles.chapterText, { color: lighten(animal.color, 0.45) }]}>
               {chapter.tabLabel} · 新朋友来啦！
             </Text>
@@ -236,7 +236,7 @@ function UnlockModal({ visible, animal, onClose, onWatchIntro }: UnlockModalProp
                 colors={[hexToRgba(animal.color, 0.3), hexToRgba(animal.color, 0.08)]}
                 style={[styles.badge, { borderColor: hexToRgba(animal.color, 0.65) }]}
               >
-                <VisualIcon spec={getAnimalVisual(animal)} size={74} color={animal.color} />
+                <VisualIcon spec={getAnimalVisual(animal)} size={94} color={animal.color} />
               </LinearGradient>
             </Animated.View>
           </View>
@@ -244,7 +244,7 @@ function UnlockModal({ visible, animal, onClose, onWatchIntro }: UnlockModalProp
           <Text style={[styles.name, { color: lighten(animal.color, 0.3) }]}>{animal.name}</Text>
 
           <View style={[styles.descBox, { borderColor: hexToRgba(animal.color, 0.25) }]}>
-            <Text style={styles.desc}>{animal.description}</Text>
+            <Text style={styles.desc}>{getIntroScript(animal.id)?.[1] ?? animal.description}</Text>
           </View>
 
           {onWatchIntro ? (
@@ -261,7 +261,7 @@ function UnlockModal({ visible, animal, onClose, onWatchIntro }: UnlockModalProp
                 style={styles.introBtn}
               >
                 <Ionicons name={APP_ICONS.enable} size={20} color={btnText} />
-                <Text style={[styles.introBtnText, { color: btnText }]}>看它的故事短片</Text>
+                <Text style={[styles.introBtnText, { color: btnText }]}>听我讲故事</Text>
               </LinearGradient>
             </Pressable>
           ) : null}
@@ -272,7 +272,7 @@ function UnlockModal({ visible, animal, onClose, onWatchIntro }: UnlockModalProp
             accessibilityRole="button"
             accessibilityLabel={`收下新朋友 ${animal.name}`}
           >
-            <Text style={styles.closeBtnText}>太棒啦！继续探索</Text>
+            <Text style={styles.closeBtnText}>回去打卡</Text>
           </Pressable>
         </Animated.View>
       </View>
@@ -285,7 +285,7 @@ export default memo(UnlockModal);
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(8,6,24,0.88)',
+    backgroundColor: 'rgba(4,28,36,0.86)',
     justifyContent: 'center',
     alignItems: 'center',
     padding: SPACING.lg,
@@ -304,7 +304,7 @@ const styles = StyleSheet.create({
   confettiDot: { position: 'absolute', top: 0 },
 
   card: {
-    backgroundColor: 'rgba(24,19,56,0.97)',
+    backgroundColor: '#103F4B',
     borderRadius: RADIUS.xxl,
     paddingHorizontal: SPACING.xl,
     paddingBottom: SPACING.lg,

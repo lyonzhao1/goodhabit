@@ -2,6 +2,7 @@ import React from 'react';
 import { Text, StyleSheet, View, StyleProp, TextStyle } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import type { IconSpec } from '../../constants/icons';
+import Sticker, { stickerFor } from './Sticker';
 import DinoIcons from './DinoIcons';
 
 interface VisualIconProps {
@@ -20,6 +21,9 @@ interface VisualIconProps {
  * 导致整行文字跳动。
  */
 export default function VisualIcon({ spec, size = 24, color = '#FFFFFF', style }: VisualIconProps) {
+  const key = spec.friendId ?? spec.mci ?? spec.emoji;
+  if (key && stickerFor(key)) return <Sticker id={key} size={size * 1.12} />;
+
   if (spec.dino) {
     return (
       <View style={styles.ionWrap}>

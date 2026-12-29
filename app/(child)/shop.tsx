@@ -198,7 +198,7 @@ export default function ChildShopScreen() {
         {/* 进度条 */}
         <View style={styles.gridProgressBg}>
           <LinearGradient
-            colors={canAfford ? ['#6EE7B7', '#34D399'] : ['#7C5CFC', '#F0ABFC']}
+            colors={canAfford ? ['#6EE7B7', '#34D399'] : ['#13796F', '#FFAC85']}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 0 }}
             style={[styles.gridProgressFill, { width: `${progress}%` as any }]}
@@ -225,7 +225,7 @@ export default function ChildShopScreen() {
 
       <ScrollView
         contentContainerStyle={styles.scroll}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor="#A78BFA" />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor="#83E6CB" />}
       >
         {/* 积分卡片 - 粉紫渐变 */}
         <LinearGradient
@@ -333,7 +333,7 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.xxl,
     padding: SPACING.lg,
     marginBottom: SPACING.md,
-    shadowColor: '#7C5CFC',
+    shadowColor: '#13796F',
     shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.5,
     shadowRadius: 16,
@@ -359,13 +359,13 @@ const styles = StyleSheet.create({
   sectionCount: {
     fontSize: FONTS.small,
     fontWeight: '700',
-    color: '#A78BFA',
-    backgroundColor: 'rgba(167,139,250,0.2)',
+    color: '#83E6CB',
+    backgroundColor: 'rgba(134,228,204,0.2)',
     paddingHorizontal: SPACING.sm,
     paddingVertical: 4,
     borderRadius: RADIUS.full,
     borderWidth: 1,
-    borderColor: 'rgba(167,139,250,0.3)',
+    borderColor: 'rgba(134,228,204,0.3)',
   },
 
   // 空状态

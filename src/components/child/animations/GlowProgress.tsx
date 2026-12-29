@@ -79,7 +79,7 @@ export function GlowProgress({
 
   // 三层递进的半透明光晕，替代 blur
   const glowStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(glow.value, [0, 1], [0, 1]),
+    opacity: glow.value * 0.09,
   }));
 
   return (
@@ -92,7 +92,6 @@ export function GlowProgress({
             height: height + 16,
             borderRadius: (height + 16) / 2,
             backgroundColor: color,
-            opacity: 0,
           },
           glowStyle,
         ]}
@@ -131,8 +130,8 @@ export function GlowProgress({
 const styles = StyleSheet.create({
   wrap: { justifyContent: 'center' },
   // 外层光晕更淡更大，内层更实更小，两层叠加近似柔和发光
-  glowOuter: { position: 'absolute', left: -6, right: -6, opacity: 0.16 },
-  glowInner: { position: 'absolute', left: -2, right: -2, opacity: 0.3 },
+  glowOuter: { position: 'absolute', left: -6, right: -6 },
+  glowInner: { position: 'absolute', left: -2, right: -2 },
   track: { overflow: 'hidden', justifyContent: 'center' },
   fill: { height: '100%', overflow: 'hidden', justifyContent: 'center' },
   shimmer: {

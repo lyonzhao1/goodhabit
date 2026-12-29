@@ -1,3 +1,4 @@
+import Sticker from '../../src/components/common/Sticker';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Pressable,
@@ -27,8 +28,6 @@ import { COLORS, FONTS, RADIUS, SPACING, hexToRgba } from '../../src/constants/t
 import { APP_ICONS, POINTS_MARK } from '../../src/constants/icons';
 import { getAnimalVisual } from '../../src/constants/oceanAnimals';
 import VisualIcon from '../../src/components/common/VisualIcon';
-import DinoIcons from '../../src/components/common/DinoIcons';
-import type { DinoGlyphName } from '../../src/constants/dinoGlyphs';
 import { AnimalDossier, buildOceanDossier } from '../../src/components/child/AnimalDossier';
 import { DinosaurDossier, buildDinoDossier } from '../../src/components/child/DinosaurDossier';
 import { IntroMovie } from '../../src/components/child/IntroMovie';
@@ -209,7 +208,7 @@ export default function OceanScreen() {
                 </View>
                 <Text style={styles.chapterDoneLink}>
                   去{CHAPTERS[otherChapter].tabLabel}看看
-                  {CHAPTERS[otherChapter].emoji}
+                  →
                 </Text>
               </Pressable>
             )}
@@ -235,7 +234,7 @@ export default function OceanScreen() {
                   accessibilityRole="button"
                   accessibilityLabel={`切换到${c.tabLabel}`}
                 >
-                  <Text style={styles.chapterTabEmoji}>{c.emoji}</Text>
+                  <Sticker id={key === 'ocean' ? 1 : 106} size={34} />
                   <View style={{ flex: 1 }}>
                     <Text style={[styles.chapterTabLabel, active && styles.chapterTabLabelActive]}>
                       {c.tabLabel}
@@ -306,10 +305,9 @@ export default function OceanScreen() {
                         ]}
                       >
                         <LivingAnimal
-                          emoji={creature.emoji}
-                          glyph={creature.glyph}
+                          friendId={creature.id}
                           motion={motion}
-                          size={cardSize * 0.34}
+                          size={cardSize * 0.44}
                           intensity={0.45}
                           glowColor={creature.color}
                           active={!scrolling}
@@ -319,19 +317,7 @@ export default function OceanScreen() {
                       <View style={styles.lockedWrap}>
                         {/* 看得清的「沉睡」形象：孩子知道自己在为谁努力，
                             小锁挂在角落而不是挡住脸 */}
-                        {creature.glyph ? (
-                          <View style={styles.lockedGlyph}>
-                            <DinoIcons
-                              name={creature.glyph as DinoGlyphName}
-                              size={cardSize * 0.42}
-                              color="rgba(255,255,255,0.85)"
-                            />
-                          </View>
-                        ) : (
-                          <Text style={[styles.lockedEmoji, { fontSize: cardSize * 0.36 }]}>
-                            {creature.emoji}
-                          </Text>
-                        )}
+                        <View style={{ opacity: 0.42 }}><Sticker id={creature.id} size={cardSize * 0.49} /></View>
                         <View style={styles.lockBadge}>
                           <Ionicons name={APP_ICONS.lock} size={11} color="#FFFFFF" />
                         </View>
@@ -467,7 +453,6 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.22)',
     borderColor: 'rgba(255,255,255,0.45)',
   },
-  chapterTabEmoji: { fontSize: 24 },
   chapterTabLabel: { fontSize: FONTS.tiny, fontWeight: '700', color: 'rgba(255,255,255,0.72)' },
   chapterTabLabelActive: { color: '#FFFFFF' },
   chapterTabCount: { fontSize: 12, color: 'rgba(255,255,255,0.6)', marginTop: 1 },
@@ -500,8 +485,6 @@ const styles = StyleSheet.create({
 
   // 未解锁：形象看得清（半透明「沉睡」感），锁挂在右上角不挡脸
   lockedWrap: { alignItems: 'center', justifyContent: 'center' },
-  lockedEmoji: { opacity: 0.55 },
-  lockedGlyph: { opacity: 0.55 },
   lockBadge: {
     position: 'absolute',
     top: -6,

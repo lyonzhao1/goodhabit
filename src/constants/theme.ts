@@ -1,14 +1,14 @@
-// 童真风格主题 - 紫色星空系
-// 参考星目标App风格：梦幻紫 + 星空渐变 + 金色星星
+// 童真风格主题 - 海边绘本
+// 参考星目标App风格：海松绿 + 星空渐变 + 金色星星
 
 export const COLORS = {
-  // 主色调 - 梦幻紫
-  primary: '#7C5CFC',
-  primaryLight: '#A78BFA',
-  primaryDark: '#5B3FBF',
+  // 主色调 - 海松绿
+  primary: '#13796F',
+  primaryLight: '#42B59F',
+  primaryDark: '#095E59',
 
   // 辅助色
-  secondary: '#F0ABFC',       // 浅粉紫
+  secondary: '#FFAC85',       // 杏橙
   accent: '#FFD93D',          // 阳光黄（星星/积分关键色，保留）
   accentLight: '#FFF0B3',
 
@@ -16,13 +16,13 @@ export const COLORS = {
   success: '#6EE7B7',         // 薄荷绿
   warning: '#FFB347',         // 温暖橙
   danger: '#FF6B6B',          // 柔和红
-  info: '#A78BFA',            // 薰衣草紫
+  info: '#42B59F',            // 薄荷绿
 
   // 中性色
   white: '#FFFFFF',
-  background: '#FAF5FF',      // 薰衣草白（家长模式背景）
+  background: '#FFF9ED',      // 暖白（家长模式背景）
   surface: '#FFFFFF',
-  border: '#E8D5F5',          // 紫色边框
+  border: '#D9E8DF',          // 浅绿边框
 
   // 文字
   textPrimary: '#2D3436',
@@ -34,19 +34,19 @@ export const COLORS = {
   disabledText: '#B2BEC3',
 
   // 儿童模式背景
-  childBg: '#F3EEFF',         // 薰衣草淡紫
+  childBg: '#EDF9F3',         // 薄荷白
 
   // 卡片阴影颜色
-  cardShadow: 'rgba(124, 92, 252, 0.12)',
+  cardShadow: 'rgba(19, 121, 111, 0.12)',
 
   // 特殊颜色
   gold: '#FFD700',
   starYellow: '#FFD93D',
 
   // 星空深色系（儿童模式深色背景）
-  nightSky: '#1E1B4B',
-  nightSkyMid: '#312E81',
-  nightSkyLight: '#4C1D95',
+  nightSky: '#10394A',
+  nightSkyMid: '#115163',
+  nightSkyLight: '#16665F',
   pinkGlow: '#F472B6',
 };
 
@@ -93,31 +93,31 @@ export const AVATAR_COLORS = [
   '#FFB347', // 糖果橙
   '#FFD93D', // 糖果黄
   '#6EE7B7', // 薄荷绿
-  '#7C5CFC', // 梦幻紫
-  '#A29BFE', // 薰衣草紫
+  '#13796F', // 海松绿
+  '#A29BFE', // 薄荷绿
   '#F472B6', // 糖果粉
-  '#A78BFA', // 浅紫
+  '#42B59F', // 浅紫
   '#55EFC4', // 清新绿
   '#FDCB6E', // 蜂蜜黄
 ];
 
 // 儿童模式星空渐变背景（深色）
 export const CHILD_NIGHT_GRADIENT = {
-  colors: ['#1E1B4B', '#312E81', '#4C1D95'],
+  colors: ['#10394A', '#115163', '#16665F'],
   start: { x: 0, y: 0 },
   end: { x: 0.3, y: 1 },
 };
 
 // 认证页面星空渐变
 export const AUTH_GRADIENT = {
-  colors: ['#312E81', '#4C1D95', '#7C5CFC', '#A78BFA'],
+  colors: ['#10394A', '#115163', '#16665F', '#13796F'],
   start: { x: 0, y: 0 },
   end: { x: 1, y: 1 },
 };
 
-// 积分卡片渐变（粉紫渐变）
+// 积分卡片渐变（海水渐变）
 export const SCORE_GRADIENT = {
-  colors: ['#7C5CFC', '#A78BFA', '#F0ABFC'],
+  colors: ['#197B79', '#136867', '#135E65'],
   start: { x: 0, y: 0 },
   end: { x: 1, y: 1 },
 };

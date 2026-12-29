@@ -100,6 +100,7 @@ export type AppIconKey = keyof typeof APP_ICONS;
 
 /** 图标描述：矢量优先（dino/mci/ion），emoji 仅在显式指定时使用 */
 export interface IconSpec {
+  friendId?: number;
   emoji?: string;
   ion?: IoniconName;
   mci?: MCIName;

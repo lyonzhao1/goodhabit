@@ -1,3 +1,4 @@
+import Sticker from '../../src/components/common/Sticker';
 import React, { useState, useRef, useEffect } from 'react';
 import {
   View,
@@ -21,7 +22,7 @@ import { humanizeAuthError } from '../../src/utils/authErrors';
 import { APP_ICONS } from '../../src/constants/icons';
 import { COLORS, FONTS, RADIUS, SPACING, AUTH_GRADIENT } from '../../src/constants/theme';
 
-const FLOATING_STARS = ['✨', '⭐', '🌙', '💫', '🌟', '✨'];
+const FLOATING_STARS = ['✦', '·', '✧', '·', '✦', '✧', '·', '✦'];
 
 function FloatingStar({ emoji, index }: { emoji: string; index: number }) {
   const anim = useRef(new Animated.Value(0)).current;
@@ -102,7 +103,7 @@ export default function RegisterScreen() {
             {/* Logo */}
             <View style={styles.header}>
               <View style={styles.logoCircle}>
-                <Ionicons name={APP_ICONS.points} size={42} color={COLORS.accent} />
+                <Sticker id={15} size={84} />
               </View>
               <Text style={styles.appName}>好习惯</Text>
               <Text style={styles.tagline}>创建账号，开启摘星之旅</Text>
@@ -160,7 +161,7 @@ export default function RegisterScreen() {
               </View>
 
               <Button
-                title="开启星程 🚀"
+                title="注册"
                 onPress={handleRegister}
                 loading={loading}
                 size="lg"
@@ -215,7 +216,7 @@ const styles = StyleSheet.create({
     marginBottom: SPACING.sm,
     borderWidth: 2,
     borderColor: 'rgba(255,255,255,0.4)',
-    shadowColor: '#7C5CFC',
+    shadowColor: '#13796F',
     shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.6,
     shadowRadius: 20,
@@ -228,7 +229,7 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     marginBottom: SPACING.xs,
     letterSpacing: 4,
-    textShadowColor: 'rgba(124,92,252,0.8)',
+    textShadowColor: 'rgba(19,121,111,0.8)',
     textShadowOffset: { width: 0, height: 2 },
     textShadowRadius: 10,
   },
@@ -242,7 +243,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.93)',
     borderRadius: RADIUS.xxl,
     padding: SPACING.lg,
-    shadowColor: '#312E81',
+    shadowColor: '#115163',
     shadowOffset: { width: 0, height: 12 },
     shadowOpacity: 0.25,
     shadowRadius: 20,
@@ -269,13 +270,13 @@ const styles = StyleSheet.create({
   },
   input: {
     borderWidth: 2,
-    borderColor: 'rgba(124,92,252,0.2)',
+    borderColor: 'rgba(19,121,111,0.2)',
     borderRadius: RADIUS.lg,
     paddingHorizontal: SPACING.md,
     paddingVertical: SPACING.sm + 4,
     fontSize: FONTS.regular,
     color: COLORS.nightSky,
-    backgroundColor: 'rgba(124,92,252,0.05)',
+    backgroundColor: 'rgba(19,121,111,0.05)',
   },
   registerBtn: { marginTop: SPACING.sm, borderRadius: RADIUS.lg },
   loginRow: {

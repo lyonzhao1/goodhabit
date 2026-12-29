@@ -94,10 +94,10 @@ export default function ChildLayout() {
       <Tabs
         screenOptions={{
           tabBarActiveTintColor: COLORS.primaryLight,
-          tabBarInactiveTintColor: 'rgba(167,139,250,0.55)',
+          tabBarInactiveTintColor: 'rgba(134,228,204,0.55)',
           tabBarStyle: {
-            backgroundColor: 'rgba(30,27,75,0.95)',
-            borderTopColor: 'rgba(167,139,250,0.2)',
+            backgroundColor: 'rgba(16,57,74,0.95)',
+            borderTopColor: 'rgba(134,228,204,0.2)',
             borderTopWidth: 1,
             height: 64,
             paddingBottom: 8,
@@ -159,9 +159,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 999,
-    backgroundColor: 'rgba(167,139,250,0.18)',
+    backgroundColor: 'rgba(134,228,204,0.18)',
     borderWidth: 1,
-    borderColor: 'rgba(167,139,250,0.35)',
+    borderColor: 'rgba(134,228,204,0.35)',
     overflow: 'hidden',
   },
   headerBtnFill: {
@@ -169,7 +169,7 @@ const styles = StyleSheet.create({
     left: 0,
     top: 0,
     bottom: 0,
-    backgroundColor: 'rgba(167,139,250,0.5)',
+    backgroundColor: 'rgba(134,228,204,0.5)',
   },
   headerBtnText: { color: 'rgba(255,255,255,0.85)', fontSize: 13, fontWeight: '600' },
   tabIconWrap: {
@@ -179,5 +179,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  tabIconWrapActive: { backgroundColor: 'rgba(167,139,250,0.22)' },
+  tabIconWrapActive: { backgroundColor: 'rgba(134,228,204,0.22)' },
 });

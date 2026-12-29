@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, {
   Easing,
   interpolate,
@@ -9,23 +9,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import type { AnimalMotion } from '../../../constants/oceanAnimalFacts';
-import type { DinoGlyphName } from '../../../constants/dinoGlyphs';
-import DinoIcons from '../../common/DinoIcons';
-
-/**
- * LivingAnimal —— 让 emoji 动物真正「活起来」
- *
- * 为什么不用 Lottie：
- * 20 个动物各配一份 Lottie JSON 需要额外找资源、增加体积，且 emoji 已经是
- * 孩子们熟悉的视觉语言。这里改用 Reanimated 程序化动画：按动物的运动方式
- * （游动/漂浮/爬行/喷射…）驱动位移、旋转、缩放与光晕呼吸，零资源、零体积、
- * 可随 OTA 更新，且颜色能自动跟随每个动物的主题色。
- *
- * 实现要点：
- * 用单个 0→1 的循环进度值 progress 驱动所有插值，而不是给每个属性各起一条
- * 动画。这样各属性天然同步，也便于用 intensity 统一调节幅度（列表里用小幅度、
- * 详情页用大幅度），避免同屏几十个动画各自为政导致掉帧。
- */
+import Sticker from '../../common/Sticker';
 
 interface MotionSpec {
   /** 水平位移幅度（px） */
@@ -85,11 +69,8 @@ const MOTION_SPECS: Record<AnimalMotion, MotionSpec> = {
 };
 
 interface Props {
-  emoji: string;
-  /** 有专属矢量字形时优先渲染字形（恐龙/海马），名字与形象一一对应 */
-  glyph?: string;
+  friendId: number;
   motion: AnimalMotion;
-  /** emoji 字号，同时决定容器与光晕大小 */
   size?: number;
   /** 动画幅度倍率：列表卡片用 0.5 左右，详情页用 1 */
   intensity?: number;
@@ -101,8 +82,7 @@ interface Props {
 }
 
 export function LivingAnimal({
-  emoji,
-  glyph,
+  friendId,
   motion,
   size = 64,
   intensity = 1,
@@ -181,11 +161,7 @@ export function LivingAnimal({
         />
       ) : null}
       <Animated.View style={[styles.body, bodyStyle]}>
-        {glyph ? (
-          <DinoIcons name={glyph as DinoGlyphName} size={size * 1.2} color={glowColor} />
-        ) : (
-          <Text style={{ fontSize: size, lineHeight: size * 1.2 }}>{emoji}</Text>
-        )}
+        <Sticker id={friendId} size={size * 1.2} />
       </Animated.View>
     </View>
   );

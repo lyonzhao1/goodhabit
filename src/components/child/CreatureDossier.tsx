@@ -1,3 +1,4 @@
+import Sticker from '../common/Sticker';
 import React from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -8,8 +9,6 @@ import { APP_ICONS, type IoniconName } from '../../constants/icons';
 import type { AnimalMotion } from '../../constants/oceanAnimalFacts';
 import { LivingAnimal } from './animations/LivingAnimal';
 import { OceanBackdrop } from './animations/OceanBackdrop';
-import DinoIcons from '../common/DinoIcons';
-import type { DinoGlyphName } from '../../constants/dinoGlyphs';
 
 /**
  * CreatureDossier —— 通用收集物图鉴详情页
@@ -143,8 +142,7 @@ export function CreatureDossier({
                     />
                     <Animated.View entering={ZoomIn.springify().damping(14).delay(80)}>
                       <LivingAnimal
-                        emoji={creature.emoji}
-                        glyph={creature.glyph}
+                        friendId={creature.id}
                         motion={creature.motion}
                         size={96}
                         intensity={1}
@@ -155,13 +153,7 @@ export function CreatureDossier({
                 ) : (
                   <View style={styles.lockedStage}>
                     {/* 看得清的「沉睡」形象：孩子知道自己在为谁努力 */}
-                    {creature.glyph ? (
-                      <View style={styles.lockedGlyph}>
-                        <DinoIcons name={creature.glyph as DinoGlyphName} size={104} color="#5A6B7A" />
-                      </View>
-                    ) : (
-                      <Text style={styles.lockedSilhouette}>{creature.emoji}</Text>
-                    )}
+                    <View style={{ opacity: 0.42 }}><Sticker id={creature.id} size={104} /></View>
                     <View style={styles.lockBadge}>
                       <Ionicons name={APP_ICONS.lock} size={18} color="#FFFFFF" />
                     </View>
@@ -224,11 +216,7 @@ export function CreatureDossier({
                             { left: `${Math.max(0, Math.min(1, creature.timeline.ratio)) * 100}%` },
                           ]}
                         >
-                          {creature.glyph ? (
-                            <DinoIcons name={creature.glyph as DinoGlyphName} size={34} color={creature.color} />
-                          ) : (
-                            <Text style={styles.scaleMarkerEmoji}>{creature.emoji}</Text>
-                          )}
+                          <Sticker id={creature.id} size={34} />
                         </Animated.View>
                       </View>
                       <View style={styles.scaleLabels}>
@@ -316,7 +304,7 @@ export function CreatureDossier({
                     accessibilityLabel={`观看${creature.name}的故事短片`}
                   >
                     <Ionicons name={APP_ICONS.enable} size={16} color={creature.color} />
-                    <Text style={[styles.introBtnText, { color: creature.color }]}>看故事短片</Text>
+                    <Text style={[styles.introBtnText, { color: creature.color }]}>听我讲故事</Text>
                   </Pressable>
                 ) : null}
                 <Pressable
@@ -333,7 +321,7 @@ export function CreatureDossier({
                       { color: creature.unlocked ? readableOn(creature.color) : '#FFFFFF' },
                     ]}
                   >
-                    {creature.unlocked ? '我记住啦' : '回去继续努力'}
+                    {creature.unlocked ? '合上图鉴' : '回到图鉴'}
                   </Text>
                 </Pressable>
               </View>
@@ -400,8 +388,6 @@ const styles = StyleSheet.create({
     borderWidth: 2,
   },
   lockedStage: { alignItems: 'center', justifyContent: 'center' },
-  lockedSilhouette: { fontSize: 88, opacity: 0.5 },
-  lockedGlyph: { opacity: 0.5 },
   lockBadge: {
     position: 'absolute',
     right: -8,
@@ -484,7 +470,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  scaleMarkerEmoji: { fontSize: 30 },
   scaleLabels: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 14 },
   scaleLabel: { fontSize: 11, color: COLORS.textMuted },
 

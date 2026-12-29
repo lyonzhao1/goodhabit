@@ -21,7 +21,7 @@ import { LivingAnimal } from './animations/LivingAnimal';
 import { OceanBackdrop } from './animations/OceanBackdrop';
 
 /**
- * IntroMovie —— 10 秒图鉴短片（中文语音解说）
+ * IntroMovie —— 图鉴短片（中文语音解说）
  *
  * 内容：优先使用 introScripts.ts 里手写的「人话」稿（对 4~5 岁小孩说话），
  * 没有手写稿时再退回图鉴字段自动拼句，保证新增动物也能播。
@@ -29,7 +29,7 @@ import { OceanBackdrop } from './animations/OceanBackdrop';
  * 声音：expo-speech 调系统中文 TTS，逐幕朗读。
  * 为了不像机器播报，做了三件事：
  * 1. 稿子本身就按口语写（短句 + 提问 + 比喻），这是最关键的一步；
- * 2. 每一幕用不同的语速/音高（开场兴奋、秘密放慢、收尾上扬）；
+ * 2. 统一使用自然音高，问句后停顿；
  * 3. 优先挑设备上的中文女声（如系统里有多个中文语音），选不到就用默认中文。
  *
  * 节奏：以「这一句读完」为主要推进信号（onDone 后停 0.45 秒进入下一幕），
@@ -45,14 +45,8 @@ const SCENE_COUNT = 5;
 /** 一句话读完后的留白，让孩子消化一下 */
 const GAP_AFTER_SPEECH = 450;
 
-/** 每一幕的语速与音高：开场兴奋，中间平缓，秘密放慢，收尾上扬 */
-const SPEECH_STYLE = [
-  { rate: 1.0, pitch: 1.12 },
-  { rate: 0.98, pitch: 1.05 },
-  { rate: 0.98, pitch: 1.05 },
-  { rate: 0.95, pitch: 1.08 },
-  { rate: 0.95, pitch: 1.13 },
-];
+// 使用设备的自然音高，问句单独留出接话时间。
+const VOICE_STYLE = { rate: 0.92, pitch: 1 };
 
 const THEME = {
   ocean: {
@@ -67,10 +61,10 @@ const THEME = {
 
 /**
  * 按字数估算这一幕的时长上限（毫秒）。
- * 中文 TTS 大约每秒 5~6 个字，再留 0.8 秒起播与收尾余量。
+ * 给较慢的设备留出起播和问句停顿的时间。
  */
 function sceneCap(text: string): number {
-  return Math.min(7000, Math.max(2200, Math.round(text.length * 205 + 800)));
+  return Math.min(9000, Math.max(3000, text.length * 330 + 1800));
 }
 
 /** 设备上的中文语音只查一次，优先挑女声（多数设备的默认中文音色偏播报） */
@@ -197,9 +191,9 @@ export function IntroMovie({ dossier, onClose }: Props) {
 
     if (line) {
       Speech.stop();
-      speakLine(line, SPEECH_STYLE[index] ?? SPEECH_STYLE[1], voiceRef.current, () => {
+      speakLine(line, VOICE_STYLE, voiceRef.current, () => {
         if (cancelled) return;
-        timers.push(setTimeout(advance, GAP_AFTER_SPEECH));
+        timers.push(setTimeout(advance, line.endsWith('？') ? 1400 : GAP_AFTER_SPEECH));
       });
     }
 
@@ -303,8 +297,7 @@ export function IntroMovie({ dossier, onClose }: Props) {
                 style={[styles.spotlightCore, { backgroundColor: hexToRgba(dossier.color, 0.16) }]}
               />
               <LivingAnimal
-                emoji={dossier.emoji}
-                glyph={dossier.glyph}
+                friendId={dossier.id}
                 motion={dossier.motion}
                 size={index === 0 ? 128 : 92}
                 intensity={1.1}
@@ -350,7 +343,7 @@ export function IntroMovie({ dossier, onClose }: Props) {
                 color="rgba(255,255,255,0.45)"
               />
               <Text style={styles.hint}>
-                {done ? '介绍看完啦' : paused ? '已暂停' : '有语音解说，轻点画面可以暂停'}
+                {done ? '故事讲完啦' : paused ? '已暂停' : '点一下画面，停一停'}
               </Text>
             </View>
             <View style={styles.footerBtns}>
@@ -365,7 +358,7 @@ export function IntroMovie({ dossier, onClose }: Props) {
                   color="rgba(255,255,255,0.9)"
                 />
                 <Text style={styles.ghostBtnText}>
-                  {done ? '再看一遍' : paused ? '继续' : '暂停'}
+                  {done ? '再听一遍' : paused ? '继续' : '暂停'}
                 </Text>
               </Pressable>
               <Pressable
@@ -377,7 +370,7 @@ export function IntroMovie({ dossier, onClose }: Props) {
                 ]}
                 accessibilityRole="button"
               >
-                <Text style={styles.primaryBtnText}>我记住啦</Text>
+                <Text style={styles.primaryBtnText}>关掉故事</Text>
               </Pressable>
             </View>
           </View>
@@ -394,33 +387,16 @@ interface Scene {
   sub?: string;
 }
 
-const SCRIPT_EYEBROWS = [
-  '认识一下新朋友',
-  '它长什么样',
-  '它的小秘密',
-  '你知道吗？',
-  '记住它啦',
-];
+
 
 /** 有手写稿时按稿子出分镜（画面文字 = 正在朗读的那句，音画同步） */
 function buildScenes(dossier: CreatureDossierData, script?: string[]): Scene[] {
   if (script && script.length >= SCENE_COUNT) {
-    return [
-      {
-        kind: 'name',
-        eyebrow: SCRIPT_EYEBROWS[0],
-        main: dossier.name,
-        sub: dossier.enName || dossier.category,
-      },
-      { kind: 'line', eyebrow: SCRIPT_EYEBROWS[1], main: script[1] },
-      { kind: 'line', eyebrow: SCRIPT_EYEBROWS[2], main: script[2] },
-      { kind: 'fact', eyebrow: SCRIPT_EYEBROWS[3], main: script[3] },
-      {
-        kind: 'outro',
-        eyebrow: dossier.badge?.text ?? dossier.category,
-        main: script[4],
-      },
-    ];
+    return script.map((main, i) => ({
+      kind: i === SCENE_COUNT - 1 ? 'outro' : 'line',
+      eyebrow: dossier.name + '的小故事',
+      main,
+    }));
   }
 
   // 兜底：没有手写稿时用图鉴字段拼分镜
@@ -453,7 +429,7 @@ function buildScenes(dossier: CreatureDossierData, script?: string[]): Scene[] {
       kind: 'outro',
       eyebrow: dossier.badge?.text ?? dossier.category,
       main: dossier.description,
-      sub: '记住这位朋友啦！',
+      sub: '下次见！',
     },
   ];
 }
@@ -468,7 +444,7 @@ function buildNarration(dossier: CreatureDossierData): string[] {
     first ? `${first.label}，${speakable(first.value)}。` : '',
     third ? `${third.label}，${speakable(third.value)}。` : '',
     `你知道吗？${firstClause(dossier.facts[0] ?? dossier.category)}。`,
-    `记住${dossier.name}啦！`,
+    `${dossier.name}，下次见！`,
   ];
 }
 

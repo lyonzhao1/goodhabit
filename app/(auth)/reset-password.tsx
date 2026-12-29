@@ -143,13 +143,13 @@ const styles = StyleSheet.create({
   input: {
     alignSelf: 'stretch',
     borderWidth: 2,
-    borderColor: 'rgba(124,92,252,0.2)',
+    borderColor: 'rgba(19,121,111,0.2)',
     borderRadius: RADIUS.lg,
     paddingHorizontal: SPACING.md,
     paddingVertical: SPACING.sm + 4,
     fontSize: FONTS.regular,
     color: COLORS.nightSky,
-    backgroundColor: 'rgba(124,92,252,0.05)',
+    backgroundColor: 'rgba(19,121,111,0.05)',
   },
   retryBtn: {
     backgroundColor: COLORS.primary,

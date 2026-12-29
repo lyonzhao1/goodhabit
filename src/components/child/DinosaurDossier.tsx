@@ -64,7 +64,7 @@ export function buildDinoDossier(
       title: '它生活在哪个时代？',
       ratio: eraToRatio(dino.era),
       labels: ['三叠纪', '侏罗纪', '白垩纪'],
-      gradient: ['#FDE68A', '#BBF7D0', '#C4B5FD', '#A78BFA'],
+      gradient: ['#FDE68A', '#BBF7D0', '#C4B5FD', '#42B59F'],
     },
   };
 }
