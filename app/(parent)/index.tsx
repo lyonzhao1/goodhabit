@@ -13,7 +13,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuthStore } from '../../src/store/authStore';
 import { useChildStore } from '../../src/store/childStore';
 import { useModeStore } from '../../src/store/modeStore';
-import { usePendingStore } from '../../src/store/pendingStore';
 import { getChildren } from '../../src/services/childService';
 import { Avatar } from '../../src/components/common/Avatar';
 import { APP_ICONS, POINTS_MARK } from '../../src/constants/icons';
@@ -27,7 +26,6 @@ export default function ParentHomeScreen() {
   const { user, signOut } = useAuthStore();
   const { children, setChildren, setLoading } = useChildStore();
   const { switchToChildMode } = useModeStore();
-  const refreshPending = usePendingStore((s) => s.refresh);
   const [refreshing, setRefreshing] = useState(false);
 
   async function loadChildren() {
@@ -36,8 +34,6 @@ export default function ParentHomeScreen() {
     try {
       const data = await getChildren(user.id);
       setChildren(data);
-      // 顺带刷新待确认兑换数量，让孩子提交的申请在角标上可见
-      refreshPending(user.id);
     } catch (e: any) {
       notifyError(e.message, '加载失败');
     } finally {

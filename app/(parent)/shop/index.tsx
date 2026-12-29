@@ -13,19 +13,13 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuthStore } from '../../../src/store/authStore';
-import { usePendingStore } from '../../../src/store/pendingStore';
 import {
   getRewards,
   addReward,
   updateReward,
   deleteReward,
-  getPendingRedemptions,
-  confirmRedemption,
-  cancelRedemption,
 } from '../../../src/services/rewardService';
-import { getChildren } from '../../../src/services/childService';
 import { Button } from '../../../src/components/common/Button';
-import { Avatar } from '../../../src/components/common/Avatar';
 import VisualIcon from '../../../src/components/common/VisualIcon';
 import IconPicker from '../../../src/components/common/IconPicker';
 import { DEFAULT_REWARDS } from '../../../src/constants/defaults';
@@ -44,10 +38,7 @@ type Reward = Database['rewards'];
 
 export default function ShopManageScreen() {
   const { user } = useAuthStore();
-  const setPendingCount = usePendingStore((s) => s.setCount);
   const [rewards, setRewards] = useState<Reward[]>([]);
-  const [pendingList, setPendingList] = useState<any[]>([]);
-  const [children, setChildren] = useState<any[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const [showAddModal, setShowAddModal] = useState(false);
   const [newName, setNewName] = useState('');
@@ -57,7 +48,6 @@ export default function ShopManageScreen() {
   const [addLoading, setAddLoading] = useState(false);
   const [addingDefaults, setAddingDefaults] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [confirmingAll, setConfirmingAll] = useState(false);
 
   // 编辑礼物弹窗
   const [editModal, setEditModal] = useState(false);
@@ -66,22 +56,13 @@ export default function ShopManageScreen() {
   const [editCost, setEditCost] = useState('');
   const [editStock, setEditStock] = useState('');
   const [editIcon, setEditIcon] = useState('');
-  const [editAutoConfirm, setEditAutoConfirm] = useState(false);
   const [editLoading, setEditLoading] = useState(false);
 
   async function loadAll() {
     if (!user) return;
     try {
-      const [r, pending, kids] = await Promise.all([
-        getRewards(user.id),
-        getPendingRedemptions(user.id),
-        getChildren(user.id),
-      ]);
+      const r = await getRewards(user.id);
       setRewards(r);
-      setPendingList(pending);
-      setChildren(kids);
-      // 同步 Tab 角标
-      setPendingCount(pending.length);
     } catch (e: any) {
       console.error('[ShopManage] loadAll error:', e);
       notifyError(e.message ?? '请检查网络后重试', '加载失败');
@@ -143,7 +124,6 @@ export default function ShopManageScreen() {
     setEditCost(String(reward.points_cost));
     setEditStock(String(reward.stock));
     setEditIcon(reward.icon ?? '');
-    setEditAutoConfirm(reward.auto_confirm);
     setEditModal(true);
   }
 
@@ -166,7 +146,6 @@ export default function ShopManageScreen() {
         points_cost: cost,
         stock: isNaN(stock) ? -1 : stock,
         icon: editIcon || null,
-        auto_confirm: editAutoConfirm,
       };
       await updateReward(editId, patch);
       setRewards((prev) => prev.map((r) => (r.id === editId ? { ...r, ...patch } : r)));
@@ -224,69 +203,6 @@ export default function ShopManageScreen() {
     });
   }
 
-  // 同意兑换：积分与库存在孩子申请时就已预占，此处只做状态流转
-  async function handleConfirm(redemptionId: string) {
-    try {
-      await confirmRedemption(redemptionId);
-      await loadAll();
-      notify('已确认', '礼物已兑换成功！');
-    } catch (e: any) {
-      notifyError(e.message, '确认失败');
-    }
-  }
-
-  // 批量同意：孩子一次提交多个申请时不用一个个点
-  async function handleConfirmAll() {
-    if (pendingList.length === 0) return;
-    confirmAction({
-      title: '全部同意？',
-      message: `共 ${pendingList.length} 个兑换申请，将一次性确认。`,
-      confirmText: '全部同意',
-      onConfirm: async () => {
-        setConfirmingAll(true);
-        let ok = 0;
-        let failed = 0;
-        for (const item of pendingList) {
-          try {
-            await confirmRedemption(item.id);
-            ok += 1;
-          } catch (e) {
-            failed += 1;
-          }
-        }
-        await loadAll();
-        setConfirmingAll(false);
-        notify(
-          '处理完成',
-          failed > 0 ? `已确认 ${ok} 个，${failed} 个失败（可能已被处理）` : `已确认 ${ok} 个`
-        );
-      },
-    });
-  }
-
-  async function doCancel(redemptionId: string) {
-    try {
-      const refunded = await cancelRedemption(redemptionId);
-      await loadAll();
-      if (refunded > 0) {
-        notify('已取消', `已退还 ${refunded} 颗星星`);
-      }
-    } catch (e: any) {
-      notifyError(e.message, '取消失败');
-    }
-  }
-
-  // 拒绝兑换：会退还孩子预扣的星星，先做一次确认避免误触
-  function handleCancel(redemptionId: string, childName: string) {
-    confirmAction({
-      title: '确定不同意吗？',
-      message: `${childName} 的星星会原路退回。`,
-      confirmText: '不同意',
-      destructive: true,
-      onConfirm: () => doCancel(redemptionId),
-    });
-  }
-
   // 加载中状态
   if (loading) {
     return (
@@ -306,64 +222,6 @@ export default function ShopManageScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />}
       >
         <Text style={styles.pageTitle}>礼物商店</Text>
-
-        {/* 待确认兑换 */}
-        {pendingList.length > 0 && (
-          <View style={styles.section}>
-            <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>待确认兑换 ({pendingList.length})</Text>
-              {pendingList.length > 1 && (
-                <TouchableOpacity
-                  style={styles.confirmAllBtn}
-                  onPress={handleConfirmAll}
-                  disabled={confirmingAll}
-                >
-                  <Ionicons
-                    name={APP_ICONS.checkDone}
-                    size={15}
-                    color={COLORS.textPrimary}
-                  />
-                  <Text style={styles.confirmAllText}>
-                    {confirmingAll ? '处理中...' : '全部同意'}
-                  </Text>
-                </TouchableOpacity>
-              )}
-            </View>
-            {pendingList.map((item) => {
-              const child = children.find((c) => c.id === item.child_id);
-              return (
-                <View key={item.id} style={styles.pendingCard}>
-                  <View style={styles.pendingHeader}>
-                    <Avatar name={item.child_name} color={child?.avatar_color ?? '#ccc'} size={36} />
-                    <View style={styles.pendingInfo}>
-                      <Text style={styles.pendingChildName}>{item.child_name}</Text>
-                      <Text style={styles.pendingReward}>想换：{item.reward_name}</Text>
-                    </View>
-                  </View>
-                  <View style={styles.pendingBottom}>
-                    <Text style={styles.pendingCost}>
-                      {POINTS_MARK} {item.points_spent}
-                    </Text>
-                    <View style={styles.pendingBtns}>
-                      <TouchableOpacity
-                        style={[styles.pendingBtn, styles.pendingBtnOk]}
-                        onPress={() => handleConfirm(item.id)}
-                      >
-                        <Text style={styles.pendingBtnTextOk}>同意</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity
-                        style={[styles.pendingBtn, styles.pendingBtnNo]}
-                        onPress={() => handleCancel(item.id, item.child_name)}
-                      >
-                        <Text style={styles.pendingBtnTextNo}>拒绝</Text>
-                      </TouchableOpacity>
-                    </View>
-                  </View>
-                </View>
-              );
-            })}
-          </View>
-        )}
 
         {/* 礼物列表 */}
         <View style={styles.section}>
@@ -430,11 +288,6 @@ export default function ShopManageScreen() {
                       <Text style={styles.rewardStock}>
                         {reward.is_active ? (reward.stock === -1 ? '无限库存' : `库存 ${reward.stock}`) : '已暂停'}
                       </Text>
-                      {reward.auto_confirm && (
-                        <View style={styles.autoChip}>
-                          <Text style={styles.autoChipText}>免确认</Text>
-                        </View>
-                      )}
                     </View>
                   </View>
                 </View>
@@ -561,24 +414,6 @@ export default function ShopManageScreen() {
               value={editIcon}
               onChange={setEditIcon}
             />
-            <TouchableOpacity
-              style={styles.switchRow}
-              onPress={() => setEditAutoConfirm((v) => !v)}
-              accessibilityRole="switch"
-              accessibilityState={{ checked: editAutoConfirm }}
-            >
-              <View style={styles.switchTextBox}>
-                <Text style={styles.switchTitle}>申请即生效（免确认）</Text>
-                <Text style={styles.switchDesc}>
-                  开启后孩子申请就自动通过，适合贴纸这类小额礼物
-                </Text>
-              </View>
-              <Ionicons
-                name={editAutoConfirm ? 'toggle' : 'toggle-outline'}
-                size={34}
-                color={editAutoConfirm ? COLORS.success : COLORS.textMuted}
-              />
-            </TouchableOpacity>
             <View style={styles.modalBtns}>
               <Button title="取消" onPress={() => setEditModal(false)} variant="ghost" style={{ flex: 1 }} />
               <Button title="保存" onPress={handleEditReward} loading={editLoading} style={{ flex: 1 }} />
@@ -620,39 +455,6 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.full,
   },
   addBtn: { color: COLORS.white, fontSize: FONTS.small, fontWeight: '700' },
-  // 批量同意
-  confirmAllBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: COLORS.accent,
-    paddingHorizontal: SPACING.md,
-    paddingVertical: 6,
-    borderRadius: RADIUS.full,
-  },
-  confirmAllText: { fontSize: FONTS.small, fontWeight: '700', color: COLORS.textPrimary },
-
-  // 待确认
-  pendingCard: {
-    backgroundColor: COLORS.accentLight,
-    borderRadius: RADIUS.xl,
-    padding: SPACING.md,
-    marginBottom: SPACING.sm,
-    borderWidth: 2,
-    borderColor: COLORS.accent,
-  },
-  pendingHeader: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm, marginBottom: SPACING.sm },
-  pendingInfo: { flex: 1 },
-  pendingChildName: { fontSize: FONTS.regular, fontWeight: '700', color: COLORS.textPrimary },
-  pendingReward: { fontSize: FONTS.small, color: COLORS.textSecondary, marginTop: 1 },
-  pendingBottom: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  pendingCost: { fontSize: FONTS.regular, fontWeight: '700', color: COLORS.accent },
-  pendingBtns: { flexDirection: 'row', gap: SPACING.sm },
-  pendingBtn: { paddingHorizontal: SPACING.md, paddingVertical: SPACING.xs, borderRadius: RADIUS.md },
-  pendingBtnOk: { backgroundColor: COLORS.success },
-  pendingBtnNo: { backgroundColor: COLORS.danger },
-  pendingBtnTextOk: { fontSize: FONTS.small, fontWeight: '700', color: COLORS.white },
-  pendingBtnTextNo: { fontSize: FONTS.small, fontWeight: '600', color: COLORS.white },
 
   // 空状态
   emptyCard: { alignItems: 'center', paddingVertical: SPACING.xxl, backgroundColor: COLORS.white, borderRadius: RADIUS.xl },
@@ -722,13 +524,6 @@ const styles = StyleSheet.create({
   rewardCost: { fontSize: FONTS.small, color: COLORS.accent, fontWeight: '700', marginTop: 1 },
   rewardMetaRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.xs, marginTop: 2 },
   rewardStock: { fontSize: FONTS.tiny, color: COLORS.textMuted },
-  autoChip: {
-    backgroundColor: COLORS.success + '25',
-    paddingHorizontal: 8,
-    paddingVertical: 1,
-    borderRadius: RADIUS.full,
-  },
-  autoChipText: { fontSize: 11, fontWeight: '700', color: COLORS.success },
   rewardActions: { alignItems: 'center', gap: SPACING.xs },
   // 图标按钮统一 36x36 触控区，避免只包住 emoji 字形导致的误触
   iconBtn: {
@@ -748,18 +543,6 @@ const styles = StyleSheet.create({
   },
   actionBtnOn: { backgroundColor: '#E8F5E9' },
   actionBtnOff: { backgroundColor: COLORS.disabled },
-
-  // 弹窗里的开关行
-  switchRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SPACING.sm,
-    paddingVertical: SPACING.sm,
-    marginBottom: SPACING.sm,
-  },
-  switchTextBox: { flex: 1 },
-  switchTitle: { fontSize: FONTS.small, fontWeight: '700', color: COLORS.textPrimary },
-  switchDesc: { fontSize: FONTS.tiny, color: COLORS.textSecondary, marginTop: 2 },
 
   // 弹窗
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },

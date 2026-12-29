@@ -36,7 +36,7 @@ const LEGACY_ION: Record<number, IoniconName> = {
 export const USE_LEGACY_EMOJI = false;
 
 /** 获取收集物的展示图标（emoji 优先，必要时降级为矢量图标） */
-export function getAnimalVisual(animal: OceanAnimal): IconSpec {
+export function getAnimalVisual(animal: Pick<OceanAnimal, 'id' | 'emoji'>): IconSpec {
   const ion = LEGACY_ION[animal.id];
   if (USE_LEGACY_EMOJI && ion) {
     return { ion };

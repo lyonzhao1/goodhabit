@@ -1,11 +1,9 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import type { ColorValue } from 'react-native';
 import { COLORS } from '../../src/constants/theme';
 import { APP_ICONS } from '../../src/constants/icons';
-import { useAuthStore } from '../../src/store/authStore';
-import { usePendingStore } from '../../src/store/pendingStore';
 import type { AppIconKey } from '../../src/constants/icons';
 
 // 矢量图标可以跟随 tabBarActiveTintColor 着色，
@@ -27,15 +25,6 @@ function TabIcon({
 }
 
 export default function ParentLayout() {
-  const { user } = useAuthStore();
-  const pendingCount = usePendingStore((s) => s.count);
-  const refreshPending = usePendingStore((s) => s.refresh);
-
-  // 进入家长模式时同步一次待确认数量，让角标立即可见
-  useEffect(() => {
-    refreshPending(user?.id);
-  }, [user?.id, refreshPending]);
-
   return (
     <Tabs
       screenOptions={{
@@ -78,14 +67,6 @@ export default function ParentLayout() {
         name="shop/index"
         options={{
           title: '礼物列表',
-          // 孩子提交兑换后才需要家长处理，用角标保证不被漏看
-          tabBarBadge: pendingCount > 0 ? pendingCount : undefined,
-          tabBarBadgeStyle: {
-            backgroundColor: COLORS.danger,
-            color: COLORS.white,
-            fontSize: 11,
-            fontWeight: '700',
-          },
           tabBarIcon: ({ focused, color }) => (
             <TabIcon active="tabShop" inactive="tabShopOutline" focused={focused} color={color} />
           ),

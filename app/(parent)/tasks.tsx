@@ -20,7 +20,12 @@ import { Avatar } from '../../src/components/common/Avatar';
 import { Button } from '../../src/components/common/Button';
 import VisualIcon from '../../src/components/common/VisualIcon';
 import IconPicker from '../../src/components/common/IconPicker';
-import { DEFAULT_TASKS } from '../../src/constants/defaults';
+import {
+  TASK_TEMPLATE_GROUPS,
+  DEFAULT_PENALTIES,
+  type DefaultPenalty,
+  type TaskTemplateGroup,
+} from '../../src/constants/defaults';
 import {
   APP_ICONS,
   POINTS_MARK,
@@ -40,13 +45,19 @@ export default function ParentTasksScreen() {
   const [selectedChildId, setSelectedChildId] = useState<string | null>(null);
   const [childTasks, setChildTasks] = useState<Task[]>([]);
   const [refreshing, setRefreshing] = useState(false);
-  const [addingDefaults, setAddingDefaults] = useState(false);
+  // 正在添加的模板分组（null 表示空闲）
+  const [addingGroup, setAddingGroup] = useState<string | null>(null);
 
   // 积分调整弹窗
   const [adjustModal, setAdjustModal] = useState(false);
   const [adjustPoints_, setAdjustPoints_] = useState('');
   const [adjustReason, setAdjustReason] = useState('');
   const [adjustLoading, setAdjustLoading] = useState(false);
+
+  // 行为扣分弹窗
+  const [penalty, setPenalty] = useState<DefaultPenalty | null>(null);
+  const [penaltyReason, setPenaltyReason] = useState('');
+  const [penaltyLoading, setPenaltyLoading] = useState(false);
 
   // 添加自定义任务弹窗
   const [addTaskModal, setAddTaskModal] = useState(false);
@@ -98,34 +109,71 @@ export default function ParentTasksScreen() {
     setRefreshing(false);
   }
 
-  // 一键添加默认任务
-  async function handleAddDefaults() {
+  // 按分组一键添加任务模板
+  async function handleAddGroup(group: TaskTemplateGroup) {
     if (!selectedChildId || !selectedChild) return;
     const existingNames = new Set(childTasks.map((t) => t.name));
-    const toAdd = DEFAULT_TASKS.filter((t) => !existingNames.has(t.name));
+    const toAdd = group.tasks.filter((t) => !existingNames.has(t.name));
     if (toAdd.length === 0) {
-      notify('提示', `${selectedChild.name} 的默认任务已经全部添加过了`);
+      notify('提示', `「${group.title}」里的任务已经全部添加过了`);
       return;
     }
     confirmAction({
-      title: '添加推荐任务',
-      message: `将为「${selectedChild.name}」添加 ${toAdd.length} 个推荐任务，确定吗？`,
+      title: `添加「${group.title}」`,
+      message: `将为「${selectedChild.name}」添加 ${toAdd.length} 个任务，确定吗？`,
       confirmText: '添加',
       onConfirm: async () => {
-        setAddingDefaults(true);
+        setAddingGroup(group.key);
         try {
           for (const t of toAdd) {
             await addTask(selectedChildId, t.name, t.points, t.icon);
           }
           await loadTasks();
-          notify('添加成功', `已为${selectedChild.name}添加 ${toAdd.length} 个任务`);
+          notify('添加成功', `已添加 ${toAdd.length} 个任务`);
         } catch (e: any) {
           notifyError(e.message, '添加失败');
         } finally {
-          setAddingDefaults(false);
+          setAddingGroup(null);
         }
       },
     });
+  }
+
+  // 打开行为扣分弹窗：默认带上「行为扣分 · XXX」作为原因，家长可修改
+  function openPenalty(item: DefaultPenalty) {
+    setPenaltyReason(`行为扣分 · ${item.name}`);
+    setPenalty(item);
+  }
+
+  // 执行行为扣分
+  async function handleApplyPenalty() {
+    if (!penalty || !selectedChildId || !user || !selectedChild) return;
+    const available = selectedChild.current_points;
+    if (available <= 0) {
+      notify(
+        '暂时扣不了',
+        `${selectedChild.name} 现在没有可用星星。可以先用「没收玩具 5 分钟」这类即时后果来引导。`
+      );
+      return;
+    }
+    // 不能把可用星星扣成负数：不够时扣到 0 为止
+    const deduct = Math.min(penalty.points, available);
+    setPenaltyLoading(true);
+    try {
+      const reason = penaltyReason.trim() || `行为扣分 · ${penalty.name}`;
+      await adjustPoints(selectedChildId, user.id, -deduct, reason);
+      setPenalty(null);
+      setPenaltyReason('');
+      await loadData();
+      notify(
+        '已记录扣分',
+        `扣除 ${deduct} 颗可用星星${deduct < penalty.points ? '（已扣到 0）' : ''}，不影响图鉴收集进度`
+      );
+    } catch (e: any) {
+      notifyError(e.message, '扣分失败');
+    } finally {
+      setPenaltyLoading(false);
+    }
   }
 
   // 添加自定义任务
@@ -308,34 +356,102 @@ export default function ParentTasksScreen() {
               </TouchableOpacity>
             </View>
 
-            {/* 推荐任务模板 */}
+            {/* 中班任务模板（按能力分组，避免一次性塞给孩子太多） */}
             <View style={styles.section}>
               <View style={styles.sectionHeader}>
-                <Text style={styles.sectionTitle}>推荐任务模板</Text>
-                <TouchableOpacity
-                  style={styles.addDefaultsBtn}
-                  onPress={handleAddDefaults}
-                  disabled={addingDefaults}
-                >
-                  <Text style={styles.addDefaultsBtnText}>
-                    {addingDefaults ? '添加中...' : '一键添加'}
-                  </Text>
-                </TouchableOpacity>
+                <Text style={styles.sectionTitle}>中班任务模板</Text>
+                <Text style={styles.sectionNote}>按需选择</Text>
               </View>
-              <View style={styles.templateGrid}>
-                {DEFAULT_TASKS.map((t, i) => {
-                  const alreadyAdded = childTasks.some((ct) => ct.name === t.name);
-                  return (
-                    <View key={i} style={[styles.templateChip, alreadyAdded && styles.templateChipAdded]}>
-                      <VisualIcon spec={{ emoji: t.icon }} size={16} />
-                      <Text style={styles.templateName}>{t.name}</Text>
-                      <Text style={styles.templatePts}>+{t.points}</Text>
-                      {alreadyAdded && (
-                        <Ionicons name={APP_ICONS.check} size={13} color={COLORS.success} />
-                      )}
+              <Text style={styles.sectionDesc}>
+                按小组添加，已经有的任务会自动跳过；模板是起点，可以随时改成更适合自己家的说法。
+              </Text>
+
+              {TASK_TEMPLATE_GROUPS.map((group) => {
+                const addedCount = group.tasks.filter((t) =>
+                  childTasks.some((ct) => ct.name === t.name)
+                ).length;
+                const allAdded = addedCount === group.tasks.length;
+                return (
+                  <View key={group.key} style={styles.templateGroup}>
+                    <View style={styles.templateGroupHeader}>
+                      <Text style={styles.templateGroupIcon}>{group.icon}</Text>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.templateGroupTitle}>{group.title}</Text>
+                        <Text style={styles.templateGroupSub}>{group.subtitle}</Text>
+                      </View>
+                      <TouchableOpacity
+                        style={[styles.addDefaultsBtn, allAdded && styles.addDefaultsBtnDone]}
+                        onPress={() => handleAddGroup(group)}
+                        disabled={addingGroup !== null || allAdded}
+                        accessibilityRole="button"
+                        accessibilityLabel={`添加${group.title}`}
+                      >
+                        <Text
+                          style={[
+                            styles.addDefaultsBtnText,
+                            allAdded && styles.addDefaultsBtnTextDone,
+                          ]}
+                        >
+                          {addingGroup === group.key
+                            ? '添加中...'
+                            : allAdded
+                            ? '已添加'
+                            : `添加 ${group.tasks.length - addedCount}`}
+                        </Text>
+                      </TouchableOpacity>
                     </View>
-                  );
-                })}
+                    <View style={styles.templateGrid}>
+                      {group.tasks.map((t) => {
+                        const alreadyAdded = childTasks.some((ct) => ct.name === t.name);
+                        return (
+                          <View
+                            key={t.name}
+                            style={[styles.templateChip, alreadyAdded && styles.templateChipAdded]}
+                          >
+                            <VisualIcon spec={{ emoji: t.icon }} size={16} />
+                            <Text style={styles.templateName}>{t.name}</Text>
+                            <Text style={styles.templatePts}>+{t.points}</Text>
+                            {alreadyAdded && (
+                              <Ionicons name={APP_ICONS.check} size={13} color={COLORS.success} />
+                            )}
+                          </View>
+                        );
+                      })}
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
+
+            {/* 行为扣分：只扣可用星星，不动累计星星（保护图鉴进度） */}
+            <View style={styles.section}>
+              <View style={styles.sectionHeader}>
+                <Text style={styles.sectionTitle}>行为扣分</Text>
+                <View style={styles.penaltyTag}>
+                  <Ionicons name={APP_ICONS.alertTriangle} size={12} color={COLORS.danger} />
+                  <Text style={styles.penaltyTagText}>家长专用</Text>
+                </View>
+              </View>
+              <Text style={styles.sectionDesc}>
+                只扣「可用星星」，累计星星不变，所以已经解锁的动物不会被收回。
+                建议先讲清规则，扣分时顺手说一句「下次可以怎么做」。
+              </Text>
+              <View style={styles.penaltyGrid}>
+                {DEFAULT_PENALTIES.map((item) => (
+                  <TouchableOpacity
+                    key={item.name}
+                    style={styles.penaltyChip}
+                    onPress={() => openPenalty(item)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`扣分：${item.name}`}
+                  >
+                    <Text style={styles.penaltyIcon}>{item.icon}</Text>
+                    <Text style={styles.penaltyName} numberOfLines={1}>
+                      {item.name}
+                    </Text>
+                    <Text style={styles.penaltyPts}>-{item.points}</Text>
+                  </TouchableOpacity>
+                ))}
               </View>
             </View>
 
@@ -437,6 +553,67 @@ export default function ParentTasksScreen() {
             <View style={styles.modalBtns}>
               <Button title="取消" onPress={() => setAdjustModal(false)} variant="ghost" style={{ flex: 1 }} />
               <Button title="确认" onPress={handleAdjust} loading={adjustLoading} style={{ flex: 1 }} />
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* 行为扣分确认弹窗 */}
+      <Modal
+        visible={penalty !== null}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setPenalty(null)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalBox}>
+            <Text style={styles.modalTitle}>行为扣分</Text>
+
+            {penalty && selectedChild ? (
+              <>
+                <View style={styles.penaltySummary}>
+                  <Text style={styles.penaltySummaryIcon}>{penalty.icon}</Text>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.penaltySummaryName}>{penalty.name}</Text>
+                    {penalty.hint ? (
+                      <Text style={styles.penaltySummaryHint}>{penalty.hint}</Text>
+                    ) : null}
+                  </View>
+                  <Text style={styles.penaltySummaryPts}>-{penalty.points}</Text>
+                </View>
+
+                <Text style={styles.modalHint}>
+                  {selectedChild.name} 当前可用 {POINTS_MARK} {selectedChild.current_points}
+                  {selectedChild.current_points < penalty.points
+                    ? `，这次最多扣到 0（${selectedChild.current_points} 颗）`
+                    : '，累计星星与图鉴进度不受影响'}
+                </Text>
+
+                <Text style={styles.modalLabel}>扣分原因（会记在历史里）</Text>
+                <TextInput
+                  style={[styles.modalInput, { height: 70 }]}
+                  value={penaltyReason}
+                  onChangeText={setPenaltyReason}
+                  placeholder="如：今天推了小朋友"
+                  placeholderTextColor={COLORS.textMuted}
+                  multiline
+                />
+              </>
+            ) : null}
+
+            <View style={styles.modalBtns}>
+              <Button
+                title="取消"
+                onPress={() => setPenalty(null)}
+                variant="ghost"
+                style={{ flex: 1 }}
+              />
+              <Button
+                title="确认扣分"
+                onPress={handleApplyPenalty}
+                loading={penaltyLoading}
+                style={{ flex: 1 }}
+              />
             </View>
           </View>
         </View>
@@ -590,19 +767,46 @@ const styles = StyleSheet.create({
   sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: SPACING.sm },
   sectionTitle: { fontSize: FONTS.regular, fontWeight: '700', color: COLORS.textPrimary },
 
-  // 推荐任务模板
+  sectionNote: { fontSize: FONTS.tiny, color: COLORS.textMuted },
+  sectionDesc: {
+    fontSize: FONTS.tiny,
+    color: COLORS.textSecondary,
+    lineHeight: 20,
+    marginBottom: SPACING.sm,
+  },
+
+  // 任务模板分组
+  templateGroup: {
+    backgroundColor: COLORS.white,
+    borderRadius: RADIUS.lg,
+    padding: SPACING.sm,
+    marginBottom: SPACING.sm,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  templateGroupHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.sm,
+    marginBottom: SPACING.xs,
+  },
+  templateGroupIcon: { fontSize: 22 },
+  templateGroupTitle: { fontSize: FONTS.small, fontWeight: '800', color: COLORS.textPrimary },
+  templateGroupSub: { fontSize: 12, color: COLORS.textMuted, marginTop: 1 },
   addDefaultsBtn: {
     backgroundColor: COLORS.accent,
     paddingHorizontal: SPACING.md,
     paddingVertical: 6,
     borderRadius: RADIUS.full,
   },
-  addDefaultsBtnText: { fontSize: FONTS.small, fontWeight: '700', color: COLORS.textPrimary },
+  addDefaultsBtnDone: { backgroundColor: COLORS.success + '25' },
+  addDefaultsBtnText: { fontSize: FONTS.tiny, fontWeight: '700', color: COLORS.textPrimary },
+  addDefaultsBtnTextDone: { color: COLORS.textSecondary },
   templateGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.xs },
   templateChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.background,
     borderRadius: RADIUS.md,
     paddingHorizontal: SPACING.sm,
     paddingVertical: 8,
@@ -618,6 +822,48 @@ const styles = StyleSheet.create({
   templateName: { fontSize: FONTS.tiny, fontWeight: '600', color: COLORS.textPrimary },
   templatePts: { fontSize: 11, color: COLORS.accent, fontWeight: '700' },
   templateCheck: { fontSize: 12 },
+
+  // 行为扣分
+  penaltyTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: COLORS.danger + '18',
+    paddingHorizontal: SPACING.sm,
+    paddingVertical: 3,
+    borderRadius: RADIUS.full,
+  },
+  penaltyTagText: { fontSize: 12, fontWeight: '700', color: COLORS.danger },
+  penaltyGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.xs },
+  penaltyChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: COLORS.white,
+    borderRadius: RADIUS.md,
+    paddingHorizontal: SPACING.sm,
+    paddingVertical: 8,
+    borderWidth: 1,
+    borderColor: COLORS.danger + '35',
+  },
+  penaltyIcon: { fontSize: 16 },
+  penaltyName: { fontSize: FONTS.tiny, fontWeight: '600', color: COLORS.textPrimary },
+  penaltyPts: { fontSize: 12, fontWeight: '800', color: COLORS.danger },
+  penaltySummary: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.sm,
+    backgroundColor: COLORS.danger + '10',
+    borderRadius: RADIUS.lg,
+    padding: SPACING.md,
+    marginBottom: SPACING.md,
+    borderWidth: 1,
+    borderColor: COLORS.danger + '25',
+  },
+  penaltySummaryIcon: { fontSize: 28 },
+  penaltySummaryName: { fontSize: FONTS.regular, fontWeight: '700', color: COLORS.textPrimary },
+  penaltySummaryHint: { fontSize: 12, color: COLORS.textSecondary, marginTop: 2 },
+  penaltySummaryPts: { fontSize: FONTS.large, fontWeight: '900', color: COLORS.danger },
 
   // 自定义添加按钮
   addCustomBtn: {

@@ -74,6 +74,12 @@ const MOTION_SPECS: Record<AnimalMotion, MotionSpec> = {
     reverse: false,
     linear: true,
   },
+  // 恐龙篇：大型四足恐龙踏地，垂直起伏明显、节奏慢
+  stomp: { dx: 6, dy: 9, rotate: 3, scale: 1.04, duration: 2100 },
+  // 恐龙篇：兽脚类低身前行的搜索感，水平位移大、幅度稳
+  prowl: { dx: 18, dy: 4, rotate: 5, scale: 1.02, duration: 1600 },
+  // 恐龙篇：拍翼飞行，上下幅度与水平位移都大
+  fly: { dx: 20, dy: 13, rotate: 8, scale: 1.05, duration: 1700 },
 };
 
 interface Props {

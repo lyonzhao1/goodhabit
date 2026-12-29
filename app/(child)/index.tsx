@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef, useCallback } from 'react';
+import React, { useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -22,12 +22,21 @@ import { useModeStore } from '../../src/store/modeStore';
 import { useChildStore } from '../../src/store/childStore';
 import { getTasks, getTodayCompletions, completeTask } from '../../src/services/taskService';
 import { getChild } from '../../src/services/childService';
+import { useDailyRefresh } from '../../src/hooks/useDailyRefresh';
 import { COLORS, FONTS, SPACING, RADIUS, CHILD_NIGHT_GRADIENT, SCORE_GRADIENT } from '../../src/constants/theme';
 import { APP_ICONS, POINTS_MARK, resolveTaskVisual } from '../../src/constants/icons';
-import { getUnlockedAnimals, checkNewUnlock, getAnimalVisual } from '../../src/constants/oceanAnimals';
+import { getAnimalVisual } from '../../src/constants/oceanAnimals';
+import {
+  getCollectionProgress,
+  checkAnyNewUnlock,
+  getCreatureChapter,
+} from '../../src/constants/collectibles';
 import { notifyError } from '../../src/utils/dialog';
 import { Database } from '../../src/services/supabase';
 import UnlockModal from '../../src/components/child/UnlockModal';
+import { IntroMovie } from '../../src/components/child/IntroMovie';
+import { buildOceanDossier } from '../../src/components/child/AnimalDossier';
+import { buildDinoDossier } from '../../src/components/child/DinosaurDossier';
 import StarField from '../../src/components/common/StarField';
 import VisualIcon from '../../src/components/common/VisualIcon';
 import { AnimatedNumber } from '../../src/components/child/animations/AnimatedNumber';
@@ -131,6 +140,8 @@ export default function ChildTaskScreen() {
   const [childPoints, setChildPoints] = useState({ total: 0, current: 0 });
   const [refreshing, setRefreshing] = useState(false);
   const [unlockAnimal, setUnlockAnimal] = useState<any>(null);
+  /** 解锁后选择「看介绍」时，单独弹 10 秒短片 */
+  const [introAnimal, setIntroAnimal] = useState<any>(null);
   // 星星飞行特效：完成任务后从卡片飞向积分卡
   const [burst, setBurst] = useState<StarBurst | null>(null);
 
@@ -139,15 +150,20 @@ export default function ChildTaskScreen() {
   const taskCardRefs = useRef<Record<string, View | null>>({});
   // 星星落地后再提交的积分 / 解锁数据（让「数字滚动」发生在「星星到达」之后）
   const pendingRef = useRef<{ points: { total: number; current: number }; unlock: any } | null>(null);
+  // 拉取序号：跨天刷新、回到前台刷新、下拉刷新可能重叠，只认最新一次结果
+  const loadSeqRef = useRef(0);
 
   async function loadData() {
     if (!selectedChild) return;
+    const seq = ++loadSeqRef.current;
     try {
       const [tasksData, completedData, childData] = await Promise.all([
         getTasks(selectedChild.id),
         getTodayCompletions(selectedChild.id),
         getChild(selectedChild.id),
       ]);
+      // 已有更新的请求在途，丢弃本次过期响应，避免覆盖刚完成的乐观状态
+      if (seq !== loadSeqRef.current) return;
       setTasks(tasksData.filter((t) => t.is_active));
       setCompletedIds(completedData);
       setChildPoints({ total: childData.total_points, current: childData.current_points });
@@ -158,6 +174,10 @@ export default function ChildTaskScreen() {
   }
 
   useEffect(() => { loadData(); }, [selectedChild]);
+
+  // 跨天自动刷新：本地零点 / 回到前台时重新拉取「今日完成」与积分，
+  // 避免平板长期停留在儿童模式时，UI 仍显示昨天的完成状态。
+  const todayKey = useDailyRefresh(loadData, !!selectedChild);
 
   async function handleRefresh() {
     setRefreshing(true);
@@ -181,7 +201,8 @@ export default function ChildTaskScreen() {
       setCompletedIds((prev) => [...prev, task.id]);
       updateChild(selectedChild.id, { total_points: newTotal, current_points: newCurrent });
 
-      const newAnimal = checkNewUnlock(prevTotal, newTotal);
+      // 跨篇章检查：既可能是海洋动物，也可能是恐龙
+      const newAnimal = checkAnyNewUnlock(prevTotal, newTotal);
 
       // 测量任务卡与积分卡位置，点燃星星飞行动画；
       // 积分数字与解锁弹窗推迟到星星落地后再呈现，形成「打卡→星星飞→数字涨→解锁」的节奏。
@@ -236,16 +257,29 @@ export default function ChildTaskScreen() {
   }, []);
 
   const completedCount = tasks.filter((t) => completedIds.includes(t.id)).length;
-  const { nextAnimal, progressToNext } = getUnlockedAnimals(childPoints.total);
+  // 全局进度：海洋集齐后自动指向恐龙，进度条不会突然消失
+  const { next: nextCreature, progressToNext } = getCollectionProgress(childPoints.total);
   const allDone = completedCount === tasks.length && tasks.length > 0;
 
-  const today = new Date();
+  // 日期文案由跨天刷新返回的 key 驱动，零点后与新数据同步更新
+  const today = useMemo(() => {
+    const [y, m, d] = todayKey.split('-').map(Number);
+    return new Date(y, m - 1, d);
+  }, [todayKey]);
   const dateStr = `${today.getMonth() + 1}月${today.getDate()}日`;
   const weekDays = ['日', '一', '二', '三', '四', '五', '六'];
   const dateDisplay = `${dateStr} 周${weekDays[today.getDay()]}`;
 
   const encouragements = ['加油哦！💪', '你是最棒的！🌟', '每天进步一点点！', '继续坚持！🎯'];
   const encourage = encouragements[today.getDate() % encouragements.length];
+
+  // 解锁后点「看介绍」时，把收集物数据转成短片所需的分镜数据
+  const introDossier = useMemo(() => {
+    if (!introAnimal) return null;
+    return getCreatureChapter(introAnimal.id) === 'dino'
+      ? buildDinoDossier(introAnimal.id, true)
+      : buildOceanDossier(introAnimal.id, true);
+  }, [introAnimal]);
 
   if (!selectedChild) {
     return (
@@ -297,15 +331,15 @@ export default function ChildTaskScreen() {
           </View>
         </LinearGradient>
 
-        {/* 下一个动物进度 */}
-        {nextAnimal && (
+        {/* 下一个收集物进度（海洋集齐后自动指向恐龙） */}
+        {nextCreature && (
           <View style={styles.progressSection}>
             <View style={styles.progressHeader}>
               <View style={styles.nextAnimalInfo}>
-                <VisualIcon spec={getAnimalVisual(nextAnimal)} size={34} />
+                <VisualIcon spec={getAnimalVisual(nextCreature)} size={34} />
                 <View>
                   <Text style={styles.nextAnimalName}>下一个朋友</Text>
-                  <Text style={styles.nextAnimalLabel}>{nextAnimal.name}</Text>
+                  <Text style={styles.nextAnimalLabel}>{nextCreature.name}</Text>
                 </View>
               </View>
               <Text style={styles.progressPct}>{progressToNext}%</Text>
@@ -317,7 +351,8 @@ export default function ChildTaskScreen() {
               trackColor="rgba(255,255,255,0.15)"
             />
             <Text style={styles.progressHint}>
-              还需 {Math.max(0, nextAnimal.unlockPoints - childPoints.total)} 颗星就能见到 {nextAnimal.name} 啦！
+              还需 {Math.max(0, nextCreature.unlockPoints - childPoints.total)} 颗星就能见到{' '}
+              {nextCreature.name} 啦！
             </Text>
           </View>
         )}
@@ -369,7 +404,18 @@ export default function ChildTaskScreen() {
         visible={!!unlockAnimal}
         animal={unlockAnimal}
         onClose={() => setUnlockAnimal(null)}
+        onWatchIntro={() => {
+          const animal = unlockAnimal;
+          setUnlockAnimal(null);
+          if (animal) {
+            // 等解锁弹窗收起再打开短片，避免 Android 上两个 Modal 重叠
+            setTimeout(() => setIntroAnimal(animal), 320);
+          }
+        }}
       />
+
+      {/* 解锁后可选的 10 秒图鉴短片 */}
+      <IntroMovie dossier={introDossier} onClose={() => setIntroAnimal(null)} />
     </View>
   );
 }

@@ -96,12 +96,12 @@ export default function ChildLayout() {
         <Tabs.Screen
           name="ocean"
           options={{
-            title: '星海探险',
+            title: '探险图鉴',
             tabBarLabel: '探险',
             tabBarIcon: ({ focused, color }) => (
               <TabIcon
-                active="tabOcean"
-                inactive="tabOceanOutline"
+                active="tabExplore"
+                inactive="tabExploreOutline"
                 focused={focused}
                 color={color}
               />

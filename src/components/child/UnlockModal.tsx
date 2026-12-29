@@ -8,8 +8,15 @@ import {
   TouchableOpacity,
   useWindowDimensions,
 } from 'react-native';
-import { OceanAnimal, getAnimalVisual } from '../../constants/oceanAnimals';
+import { getAnimalVisual } from '../../constants/oceanAnimals';
+import {
+  CHAPTERS,
+  getCreatureChapter,
+  type Collectible,
+} from '../../constants/collectibles';
+import { Ionicons } from '@expo/vector-icons';
 import { COLORS, FONTS, RADIUS, SPACING } from '../../constants/theme';
+import { APP_ICONS } from '../../constants/icons';
 import VisualIcon from '../common/VisualIcon';
 
 // 彩屑配置：位置/延迟/字号集中管理，避免散落在 JSX 里
@@ -30,12 +37,15 @@ const CONFETTI: ConfettiSpec[] = [
 
 interface UnlockModalProps {
   visible: boolean;
-  animal: OceanAnimal | null;
+  /** 海洋动物或恐龙都满足 Collectible 结构 */
+  animal: Collectible | null;
   onClose: () => void;
+  /** 提供时展示「看10秒介绍」入口 */
+  onWatchIntro?: () => void;
 }
 
 // 不直接 export default：文件末尾以 export default memo(UnlockModal) 导出（避免重渲染）
-function UnlockModal({ visible, animal, onClose }: UnlockModalProps) {
+function UnlockModal({ visible, animal, onClose, onWatchIntro }: UnlockModalProps) {
   // 彩屑需要飘落整屏，高度用 useWindowDimensions 实时取
   const { height: screenHeight } = useWindowDimensions();
   const scaleAnim = useRef(new Animated.Value(0)).current;
@@ -136,7 +146,9 @@ function UnlockModal({ visible, animal, onClose }: UnlockModalProps) {
             { transform: [{ scale: scaleAnim }, { rotate }] },
           ]}
         >
-          <Text style={styles.congratsText}>新朋友来啦！</Text>
+          <Text style={styles.congratsText}>
+            {CHAPTERS[getCreatureChapter(animal.id)].tabLabel} · 新朋友来啦！
+          </Text>
 
           <View style={[styles.animalBadge, { backgroundColor: animal.color + '25' }]}>
             <VisualIcon spec={getAnimalVisual(animal)} size={68} color={animal.color} />
@@ -147,6 +159,20 @@ function UnlockModal({ visible, animal, onClose }: UnlockModalProps) {
           <View style={styles.descContainer}>
             <Text style={styles.description}>{animal.description}</Text>
           </View>
+
+          {onWatchIntro ? (
+            <TouchableOpacity
+              style={[styles.introBtn, { borderColor: animal.color + '66' }]}
+              onPress={onWatchIntro}
+              accessibilityRole="button"
+              accessibilityLabel={`观看${animal.name}的十秒介绍`}
+            >
+              <Ionicons name={APP_ICONS.enable} size={18} color={animal.color} />
+              <Text style={[styles.introBtnText, { color: animal.color }]}>
+                先看看它的介绍（10 秒）
+              </Text>
+            </TouchableOpacity>
+          ) : null}
 
           <TouchableOpacity
             style={[styles.closeBtn, { backgroundColor: animal.color }]}
@@ -229,6 +255,18 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     lineHeight: 26,
   },
+  introBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: SPACING.sm + 2,
+    borderRadius: RADIUS.full,
+    borderWidth: 1.5,
+    width: '100%',
+    marginBottom: SPACING.sm,
+  },
+  introBtnText: { fontSize: FONTS.small, fontWeight: '800' },
   closeBtn: {
     paddingHorizontal: SPACING.xl,
     paddingVertical: SPACING.md,

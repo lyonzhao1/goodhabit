@@ -124,7 +124,7 @@ export type Database = {
     stock: number;
     // 家长显式指定的图标（emoji 字形）；为空时客户端按名称推断
     icon: string | null;
-    // 开启后孩子申请即生效，跳过家长确认
+    // 历史字段：兑换已改为即时生效，不再需要家长确认，此列仅保留兼容
     auto_confirm: boolean;
     is_active: boolean;
     created_at: string;

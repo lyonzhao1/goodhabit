@@ -42,6 +42,9 @@ export const APP_ICONS = {
   tabStarOutline: 'star-outline',
   tabOcean: 'water',
   tabOceanOutline: 'water-outline',
+  // 探险图鉴（海洋 + 恐龙）
+  tabExplore: 'compass',
+  tabExploreOutline: 'compass-outline',
   tabWish: 'sparkles',
   tabWishOutline: 'sparkles-outline',
 
@@ -77,6 +80,10 @@ export const APP_ICONS = {
   clock: 'time-outline',
   location: 'location-outline',
   depth: 'arrow-down-outline',
+
+  // 恐龙图鉴档案
+  diet: 'restaurant-outline',
+  weight: 'barbell-outline',
 
   // 兜底图标
   taskFallback: 'checkmark-circle-outline',
@@ -123,6 +130,33 @@ export const TASK_ICONS: Record<string, string> = {
   早睡: '🌙',
   起床: '☀️',
   喝水: '💧',
+  // 中班模板补充（按最长关键词优先匹配）
+  穿衣: '👕',
+  穿鞋: '👟',
+  鞋子: '👟',
+  筷子: '🥢',
+  叠: '🧺',
+  认字: '🔤',
+  新字: '🔤',
+  数数: '🔢',
+  拼图: '🧩',
+  积木: '🧱',
+  儿歌: '🎵',
+  复述: '🗣️',
+  故事: '📚',
+  拍球: '🏀',
+  跳绳: '🏃',
+  户外: '⚽',
+  浇水: '🌱',
+  碗筷: '🍽️',
+  擦桌: '🧽',
+  分享: '🤝',
+  问好: '👋',
+  生气: '💬',
+  谢谢: '🙏',
+  对不起: '🙏',
+  倾听: '👂',
+  帮忙: '🤝',
 };
 
 // ============================================================
@@ -165,7 +199,9 @@ export const TASK_ICON_CHOICES: string[] = [
   '🪥', '🧼', '🧴', '🛁', '🍽️', '🍎', '🥛',
   '📚', '📖', '🎒', '🏫', '🧹', '🧸', '👕',
   '🛏️', '☀️', '🌙', '💧', '⚽', '🚶', '🎹',
-  '🎨', '🎤',
+  '🎨', '🎤', '👟', '🥢', '🧺', '🔤', '🔢',
+  '🧩', '🎵', '🗣️', '🏀', '🏃', '🌱', '🧽',
+  '🤝', '👋', '💬', '🙏', '👂', '💛',
 ];
 
 export const REWARD_ICON_CHOICES: string[] = [

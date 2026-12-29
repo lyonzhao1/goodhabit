@@ -14,34 +14,53 @@ import Animated, { FadeInDown } from 'react-native-reanimated';
 import { useModeStore } from '../../src/store/modeStore';
 import { useChildStore } from '../../src/store/childStore';
 import { getChild } from '../../src/services/childService';
-import { OCEAN_ANIMALS, getUnlockedAnimals } from '../../src/constants/oceanAnimals';
-import { getAnimalFactSafe } from '../../src/constants/oceanAnimalFacts';
+import { getAnimalFactSafe, type AnimalMotion } from '../../src/constants/oceanAnimalFacts';
+import {
+  CHAPTERS,
+  getChapterCreatures,
+  getChapterProgress,
+  getCollectionProgress,
+  type ChapterKey,
+} from '../../src/constants/collectibles';
 import { COLORS, FONTS, RADIUS, SPACING } from '../../src/constants/theme';
 import { APP_ICONS, POINTS_MARK } from '../../src/constants/icons';
-import { AnimalDossier } from '../../src/components/child/AnimalDossier';
+import { AnimalDossier, buildOceanDossier } from '../../src/components/child/AnimalDossier';
+import { DinosaurDossier, buildDinoDossier } from '../../src/components/child/DinosaurDossier';
+import { IntroMovie } from '../../src/components/child/IntroMovie';
 import { LivingAnimal } from '../../src/components/child/animations/LivingAnimal';
 import { OceanBackdrop } from '../../src/components/child/animations/OceanBackdrop';
 import { GlowProgress } from '../../src/components/child/animations/GlowProgress';
 import { AnimatedNumber } from '../../src/components/child/animations/AnimatedNumber';
 
 /**
- * 儿童端 —— 星海探险
+ * 儿童端 —— 探险图鉴（海洋篇 + 恐龙篇）
  *
- * 20 只海洋动物按积分阶梯排布。本轮改造重点：
- * 1. 点动物不再是「emoji + 一句话」的简陋弹窗，而是打开 AnimalDossier 图鉴：
- *    会动的动物、英文名、分类、体型/寿命/栖息地/深度、IUCN 保护等级、三条趣味知识。
- * 2. 已解锁的动物在网格里就会按各自的运动方式轻微游动/漂浮/发光，
- *    让整个页面是「活」的，而不是一张静态图鉴表。
- * 3. 未解锁的只显示极淡的轮廓 + 名字打码为「？？？」，不剧透，保留悬念。
- * 4. 叠加水下气泡背景、卡片交错入场、进度条流光。
+ * 两篇章共用同一条「历史累计积分」阶梯：海洋 0 ~ 2850，恐龙 3000 ~ 5550。
+ * 孩子集齐海洋后，进度条会自然指向恐龙，不会出现「集齐即无事可做」的空窗。
+ *
+ * 页面结构：
+ * 1. 顶部卡片：当前篇章的收集进度、总收集量、下一位还差多少星；
+ * 2. 篇章切换：海洋篇 / 恐龙篇，各自显示 已收集/总数；
+ * 3. 网格：已解锁的动物按各自运动方式轻轻动起来，未解锁只留极淡轮廓；
+ * 4. 点击卡片：打开对应篇章的图鉴详情（会动的形象 + 科普档案）。
+ *
+ * 解锁完全由「累计积分 total_points」驱动（current_points 会在星愿池消费），
+ * 因此这里不能拿可用余额判定收集进度。
  */
+
+const CHAPTER_BG: Record<ChapterKey, { colors: [string, string, string]; accent: string }> = {
+  ocean: { colors: ['#0A1F33', '#123A5C', '#1B5E7E'], accent: '#7EC8E3' },
+  dino: { colors: ['#1B1206', '#3A2413', '#6B4423'], accent: '#FFB347' },
+};
+
 export default function OceanScreen() {
   const { selectedChild } = useModeStore();
   const { updateChild } = useChildStore();
   const { width } = useWindowDimensions();
+  const [chapter, setChapter] = useState<ChapterKey>('ocean');
   const [selectedId, setSelectedId] = useState<number | null>(null);
-  // 解锁完全由「累计积分 total_points」驱动（与 oceanAnimals.getUnlockedAnimals 一致），
-  // current_points 是可在星愿池消费余额，会随兑换减少，不能用来判定收集进度。
+  /** 正在播放 10 秒短片的收集物（关闭图鉴后仍要保留，故单独存） */
+  const [intro, setIntro] = useState<{ chapter: ChapterKey; id: number } | null>(null);
   const [totalPoints, setTotalPoints] = useState(0);
 
   useEffect(() => {
@@ -59,13 +78,32 @@ export default function OceanScreen() {
     };
   }, [selectedChild]);
 
-  const { unlocked, nextAnimal } = useMemo(
-    () => getUnlockedAnimals(totalPoints),
+  const meta = CHAPTERS[chapter];
+  const creatures = useMemo(() => getChapterCreatures(chapter), [chapter]);
+  const oceanProgress = useMemo(
+    () => getChapterProgress(totalPoints, 'ocean'),
     [totalPoints]
   );
-  const unlockedIds = useMemo(() => new Set(unlocked.map((a) => a.id)), [unlocked]);
-  const unlockedCount = unlockedIds.size;
-  const progress = unlockedCount / OCEAN_ANIMALS.length;
+  const dinoProgress = useMemo(
+    () => getChapterProgress(totalPoints, 'dino'),
+    [totalPoints]
+  );
+  const chapterProgress = chapter === 'ocean' ? oceanProgress : dinoProgress;
+  const overall = useMemo(() => getCollectionProgress(totalPoints), [totalPoints]);
+
+  const unlockedIds = useMemo(
+    () => new Set(chapterProgress.unlocked.map((c) => c.id)),
+    [chapterProgress.unlocked]
+  );
+  const progress = chapterProgress.unlockedCount / chapterProgress.totalCount;
+  const otherChapter: ChapterKey = chapter === 'ocean' ? 'dino' : 'ocean';
+
+  const introDossier = useMemo(() => {
+    if (!intro) return null;
+    return intro.chapter === 'ocean'
+      ? buildOceanDossier(intro.id, true)
+      : buildDinoDossier(intro.id, true);
+  }, [intro]);
 
   // 三列网格：屏宽减去左右页边距与两个列间距
   const cardSize = (width - SPACING.lg * 2 - SPACING.sm * 2) / 3;
@@ -86,20 +124,24 @@ export default function OceanScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <LinearGradient colors={['#0A1F33', '#123A5C', '#1B5E7E']} style={styles.gradient}>
-        <OceanBackdrop bubbleCount={12} />
+      <LinearGradient colors={CHAPTER_BG[chapter].colors} style={styles.gradient}>
+        <OceanBackdrop
+          bubbleCount={10}
+          bubbleColor={chapter === 'ocean' ? 'rgba(255,255,255,0.45)' : 'rgba(255,214,153,0.35)'}
+        />
 
         <ScrollView
           contentContainerStyle={styles.content}
           showsVerticalScrollIndicator={false}
         >
-          {/* ===== 头部：收集进度 ===== */}
+          {/* ===== 头部：当前篇章进度 ===== */}
           <Animated.View entering={FadeInDown.duration(380)} style={styles.headerCard}>
             <View style={styles.headerTop}>
-              <View>
-                <Text style={styles.headerTitle}>星海探险</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.headerTitle}>{meta.title}</Text>
                 <Text style={styles.headerSub}>
-                  已收集 {unlockedCount} / {OCEAN_ANIMALS.length} 位朋友
+                  已收集 {chapterProgress.unlockedCount} / {chapterProgress.totalCount} 位朋友
+                  {'  ·  '}总共 {overall.unlockedCount} / {overall.totalCount}
                 </Text>
               </View>
               <View style={styles.pointsBadge}>
@@ -115,36 +157,87 @@ export default function OceanScreen() {
             <GlowProgress
               progress={progress}
               height={12}
-              color="#7EC8E3"
+              color={CHAPTER_BG[chapter].accent}
               trackColor="rgba(255,255,255,0.22)"
               style={styles.headerProgress}
             />
 
-            {nextAnimal ? (
+            {chapterProgress.next ? (
               <View style={styles.nextRow}>
-                <Text style={styles.nextEmoji}>{nextAnimal.emoji}</Text>
+                <Text style={styles.nextEmoji}>{chapterProgress.next.emoji}</Text>
                 <Text style={styles.nextText}>
-                  下一位神秘朋友还差 {Math.max(0, nextAnimal.unlockPoints - totalPoints)} 颗星星
+                  下一位神秘朋友还差{' '}
+                  {Math.max(0, chapterProgress.next.unlockPoints - totalPoints)} 颗星星
                 </Text>
               </View>
             ) : (
-              <Text style={styles.allDone}>🎉 你已经集齐了整片星海！</Text>
+              <Pressable
+                onPress={() => setChapter(otherChapter)}
+                style={({ pressed }) => [styles.chapterDoneRow, pressed && styles.pressed]}
+              >
+                <Text style={styles.chapterDoneText}>🎉 这一章已经集齐啦！</Text>
+                <Text style={styles.chapterDoneLink}>
+                  去{CHAPTERS[otherChapter].tabLabel}看看
+                  {CHAPTERS[otherChapter].emoji}
+                </Text>
+              </Pressable>
             )}
           </Animated.View>
 
-          {/* ===== 动物网格 ===== */}
+          {/* ===== 篇章切换 ===== */}
+          <View style={styles.chapterTabs}>
+            {(['ocean', 'dino'] as ChapterKey[]).map((key) => {
+              const active = key === chapter;
+              const c = CHAPTERS[key];
+              const count =
+                key === 'ocean' ? oceanProgress.unlockedCount : dinoProgress.unlockedCount;
+              const total = getChapterCreatures(key).length;
+              return (
+                <Pressable
+                  key={key}
+                  onPress={() => setChapter(key)}
+                  style={({ pressed }) => [
+                    styles.chapterTab,
+                    active && styles.chapterTabActive,
+                    pressed && styles.pressed,
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel={`切换到${c.tabLabel}`}
+                >
+                  <Text style={styles.chapterTabEmoji}>{c.emoji}</Text>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.chapterTabLabel, active && styles.chapterTabLabelActive]}>
+                      {c.tabLabel}
+                    </Text>
+                    <Text style={styles.chapterTabCount}>
+                      {count} / {total}
+                    </Text>
+                  </View>
+                  {active && (
+                    <Ionicons name={APP_ICONS.check} size={15} color={CHAPTER_BG[key].accent} />
+                  )}
+                </Pressable>
+              );
+            })}
+          </View>
+
+          {/* ===== 收集物网格 ===== */}
           <View style={styles.grid}>
-            {OCEAN_ANIMALS.map((animal, index) => {
-              const unlocked = unlockedIds.has(animal.id);
-              const fact = getAnimalFactSafe(animal.id, animal.name);
+            {creatures.map((creature, index) => {
+              const unlocked = unlockedIds.has(creature.id);
+              // 海洋动物的运动方式在图鉴数据里，恐龙则直接写在自身数据上
+              const motion: AnimalMotion =
+                chapter === 'ocean'
+                  ? getAnimalFactSafe(creature.id, creature.name).motion
+                  : ((creature as { motion?: AnimalMotion }).motion ?? 'sway');
               return (
                 <Animated.View
-                  key={animal.id}
+                  key={creature.id}
                   entering={FadeInDown.delay(60 + index * 40).duration(360)}
                   style={[styles.cardWrap, { width: cardSize }]}
                 >
                   <Pressable
-                    onPress={() => setSelectedId(animal.id)}
+                    onPress={() => setSelectedId(creature.id)}
                     style={({ pressed }) => [
                       styles.card,
                       { height: cardSize * 1.12 },
@@ -156,17 +249,17 @@ export default function OceanScreen() {
                   >
                     {unlocked ? (
                       <LivingAnimal
-                        emoji={animal.emoji}
-                        motion={fact.motion}
+                        emoji={creature.emoji}
+                        motion={motion}
                         size={cardSize * 0.36}
                         intensity={0.45}
-                        glowColor={animal.color}
+                        glowColor={creature.color}
                       />
                     ) : (
                       <View style={styles.lockedWrap}>
                         {/* 极淡轮廓：让孩子知道「这里有东西」但看不清是什么 */}
                         <Text style={[styles.lockedEmoji, { fontSize: cardSize * 0.36 }]}>
-                          {animal.emoji}
+                          {creature.emoji}
                         </Text>
                         <View style={styles.lockBadge}>
                           <Ionicons name={APP_ICONS.lock} size={13} color="#FFFFFF" />
@@ -178,7 +271,7 @@ export default function OceanScreen() {
                       style={[styles.cardName, unlocked ? styles.cardNameOn : styles.cardNameOff]}
                       numberOfLines={1}
                     >
-                      {unlocked ? animal.name : '？？？'}
+                      {unlocked ? creature.name : '？？？'}
                     </Text>
 
                     <View
@@ -190,7 +283,7 @@ export default function OceanScreen() {
                       <Text
                         style={[styles.cardPointsText, unlocked && { color: COLORS.primaryDark }]}
                       >
-                        {POINTS_MARK} {animal.unlockPoints}
+                        {POINTS_MARK} {creature.unlockPoints}
                       </Text>
                     </View>
                   </Pressable>
@@ -201,13 +294,35 @@ export default function OceanScreen() {
         </ScrollView>
       </LinearGradient>
 
-      {/* ===== 图鉴详情 ===== */}
-      <AnimalDossier
-        animalId={selectedId}
-        unlocked={selectedId !== null && unlockedIds.has(selectedId)}
-        currentPoints={totalPoints}
-        onClose={() => setSelectedId(null)}
-      />
+      {/* ===== 图鉴详情：按篇章选择对应档案 ===== */}
+      {chapter === 'ocean' ? (
+        <AnimalDossier
+          animalId={selectedId}
+          unlocked={selectedId !== null && unlockedIds.has(selectedId)}
+          currentPoints={totalPoints}
+          onClose={() => setSelectedId(null)}
+          onWatchIntro={() => {
+            if (selectedId === null) return;
+            setIntro({ chapter, id: selectedId });
+            setSelectedId(null);
+          }}
+        />
+      ) : (
+        <DinosaurDossier
+          dinoId={selectedId}
+          unlocked={selectedId !== null && unlockedIds.has(selectedId)}
+          currentPoints={totalPoints}
+          onClose={() => setSelectedId(null)}
+          onWatchIntro={() => {
+            if (selectedId === null) return;
+            setIntro({ chapter, id: selectedId });
+            setSelectedId(null);
+          }}
+        />
+      )}
+
+      {/* 10 秒图鉴短片 */}
+      <IntroMovie dossier={introDossier} onClose={() => setIntro(null)} />
     </SafeAreaView>
   );
 }
@@ -226,13 +341,14 @@ const styles = StyleSheet.create({
     padding: SPACING.lg,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.2)',
-    marginBottom: SPACING.lg,
+    marginBottom: SPACING.md,
   },
   headerTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: SPACING.md,
+    gap: SPACING.sm,
   },
   headerTitle: { fontSize: FONTS.h2, fontWeight: '900', color: '#FFFFFF' },
   headerSub: { fontSize: FONTS.tiny, color: 'rgba(255,255,255,0.72)', marginTop: 3 },
@@ -253,13 +369,36 @@ const styles = StyleSheet.create({
   nextRow: { flexDirection: 'row', alignItems: 'center', gap: SPACING.xs, marginTop: SPACING.sm },
   nextEmoji: { fontSize: 22 },
   nextText: { fontSize: FONTS.tiny, color: 'rgba(255,255,255,0.85)', flex: 1 },
-  allDone: {
-    fontSize: FONTS.small,
-    color: '#FFD93D',
-    fontWeight: '800',
-    textAlign: 'center',
-    marginTop: SPACING.sm,
+  chapterDoneRow: { marginTop: SPACING.sm, alignItems: 'center' },
+  chapterDoneText: { fontSize: FONTS.small, color: '#FFD93D', fontWeight: '800' },
+  chapterDoneLink: {
+    fontSize: FONTS.tiny,
+    color: 'rgba(255,255,255,0.8)',
+    marginTop: 4,
   },
+
+  // 篇章切换
+  chapterTabs: { flexDirection: 'row', gap: SPACING.sm, marginBottom: SPACING.md },
+  chapterTab: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.sm,
+    paddingVertical: SPACING.sm,
+    paddingHorizontal: SPACING.md,
+    borderRadius: RADIUS.lg,
+    backgroundColor: 'rgba(255,255,255,0.1)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.16)',
+  },
+  chapterTabActive: {
+    backgroundColor: 'rgba(255,255,255,0.22)',
+    borderColor: 'rgba(255,255,255,0.45)',
+  },
+  chapterTabEmoji: { fontSize: 24 },
+  chapterTabLabel: { fontSize: FONTS.tiny, fontWeight: '700', color: 'rgba(255,255,255,0.72)' },
+  chapterTabLabelActive: { color: '#FFFFFF' },
+  chapterTabCount: { fontSize: 12, color: 'rgba(255,255,255,0.6)', marginTop: 1 },
 
   // 网格
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.sm },
@@ -284,6 +423,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.16)',
   },
   cardPointsText: { fontSize: 11, color: 'rgba(255,255,255,0.8)', fontWeight: '700' },
+  pressed: { opacity: 0.85 },
 
   // 未解锁
   lockedWrap: { alignItems: 'center', justifyContent: 'center' },

@@ -332,10 +332,10 @@ END;
 $$;
 
 -- -----------------------------------------------
--- request_redemption: 申请兑换礼物（原子操作）
--- 功能：校验积分/库存 + 立即扣分 + 预占库存 + 插入 pending 记录
+-- request_redemption: 兑换礼物（原子操作，兑换即生效）
+-- 功能：校验积分/库存 + 立即扣分 + 扣减库存 + 插入 confirmed 记录
 -- 安全：分值/名称由服务端从 rewards 表读取，不信任客户端传参
--- 说明：申请即预占，家长确认时只是状态流转（不会出现"确认时积分不足"）
+-- 说明：兑换动作由家长陪同孩子完成，不需要二次审批，故直接落成 confirmed
 -- -----------------------------------------------
 CREATE OR REPLACE FUNCTION request_redemption(
   p_reward_id UUID,
@@ -350,9 +350,8 @@ DECLARE
   v_reward RECORD;
   v_child RECORD;
   v_redemption_id UUID;
-  v_status TEXT;
 BEGIN
-  -- 加行锁：锁住孩子行，避免并发申请同时通过积分校验
+  -- 加行锁：锁住孩子行，避免并发兑换同时通过积分校验
   SELECT id, current_points INTO v_child
   FROM children
   WHERE id = p_child_id AND parent_id = auth.uid()
@@ -361,8 +360,8 @@ BEGIN
     RAISE EXCEPTION '孩子档案不存在';
   END IF;
 
-  -- 礼物分值/名称/免确认开关一律以服务端为准，绝不信任客户端传参
-  SELECT id, name, points_cost, stock, auto_confirm INTO v_reward
+  -- 礼物分值/名称/库存一律以服务端为准，绝不信任客户端传参
+  SELECT id, name, points_cost, stock INTO v_reward
   FROM rewards
   WHERE id = p_reward_id AND parent_id = auth.uid() AND is_active = true
   FOR UPDATE;
@@ -370,46 +369,33 @@ BEGIN
     RAISE EXCEPTION '礼物不存在或已下架';
   END IF;
 
-  -- 同一个礼物只允许存在一条待确认申请，避免重复提交
-  IF EXISTS (
-    SELECT 1 FROM reward_redemptions
-    WHERE reward_id = p_reward_id
-      AND child_id = p_child_id
-      AND status = 'pending'
-  ) THEN
-    RAISE EXCEPTION '这个礼物已经申请过啦，等爸爸妈妈确认一下吧';
-  END IF;
-
   -- 校验积分（此时已持有孩子行锁，读到的是最新值）
   IF v_child.current_points < v_reward.points_cost THEN
     RAISE EXCEPTION '星星不够：当前 % 颗，需要 % 颗', v_child.current_points, v_reward.points_cost;
   END IF;
 
-  -- 校验并预占库存
+  -- 校验库存
   IF v_reward.stock != -1 AND v_reward.stock <= 0 THEN
     RAISE EXCEPTION '库存不足：该礼物暂时换不了';
   END IF;
 
-  -- 申请即扣分（家长拒绝时由 cancel_redemption 原路退回）
+  -- 兑换即成交：立即扣分（不再有后续审批，因此也不会退款）
   UPDATE children
   SET
     current_points = current_points - v_reward.points_cost,
     updated_at = NOW()
   WHERE id = p_child_id;
 
-  -- 预占库存
+  -- 扣减库存
   IF v_reward.stock != -1 THEN
     UPDATE rewards SET stock = stock - 1 WHERE id = p_reward_id;
   END IF;
 
-  -- 免确认的礼物直接落成 confirmed，省掉家长点头这一步
-  v_status := CASE WHEN v_reward.auto_confirm THEN 'confirmed' ELSE 'pending' END;
-
+  -- 直接落成 confirmed：兑换当场生效
   INSERT INTO reward_redemptions (
     reward_id, child_id, reward_name, points_spent, status, points_reserved, confirmed_at
   ) VALUES (
-    v_reward.id, p_child_id, v_reward.name, v_reward.points_cost, v_status, true,
-    CASE WHEN v_status = 'confirmed' THEN NOW() ELSE NULL END
+    v_reward.id, p_child_id, v_reward.name, v_reward.points_cost, 'confirmed', true, NOW()
   )
   RETURNING id INTO v_redemption_id;
 
@@ -418,7 +404,7 @@ BEGIN
     'redemption_id', v_redemption_id,
     'reward_name', v_reward.name,
     'points_spent', v_reward.points_cost,
-    'status', v_status
+    'status', 'confirmed'
   );
 END;
 $$;

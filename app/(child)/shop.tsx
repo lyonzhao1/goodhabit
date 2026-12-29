@@ -30,7 +30,6 @@ const STATUS_INFO: Record<
   string,
   { text: string; ion: keyof typeof APP_ICONS; color: string }
 > = {
-  pending: { text: '等爸爸妈妈同意', ion: 'hourglass', color: COLORS.warning },
   confirmed: { text: '已兑换', ion: 'check', color: COLORS.success },
   cancelled: { text: '没换成功，星星已退回', ion: 'close', color: COLORS.danger },
 };
@@ -96,13 +95,6 @@ export default function ChildShopScreen() {
     setRefreshing(false);
   }
 
-  // 已提交待确认的礼物：卡片原地切换成「等爸爸妈妈同意」，无需额外弹窗提示
-  const pendingRewardIds = new Set(
-    history
-      .filter((h) => h.status === 'pending' && h.reward_id)
-      .map((h) => h.reward_id as string)
-  );
-
   async function handleRedeem(reward: Reward) {
     if (!selectedChild) return;
     if (currentPoints < reward.points_cost) {
@@ -111,21 +103,17 @@ export default function ChildShopScreen() {
     }
     confirmAction({
       title: `要换 ${reward.name} 吗？`,
-      message: `需要 ${POINTS_MARK} ${reward.points_cost} 颗星星，会先帮你保管。\n爸爸妈妈同意后就能拿到礼物，没同意就还给你。`,
+      message: `需要 ${POINTS_MARK} ${reward.points_cost} 颗星星，兑换后立即生效，星星会马上扣除。`,
       confirmText: '我要换！',
       onConfirm: async () => {
         setRedeeming(reward.id);
         try {
-          // 申请即预扣星星（服务端原子执行），被拒绝时自动退还
+          // 兑换即成交（服务端原子执行：扣分 + 扣库存 + 写入已兑换记录）
           const result = await redeemReward(reward.id, selectedChild.id);
           await loadData();
-          // 免确认礼物在申请时就已成交，这里给一次明确的庆祝反馈；
-          // 需要家长确认的礼物则由卡片原地变成「等爸爸妈妈同意」，不再弹窗打断
-          if (result.status === 'confirmed') {
-            notify('换到啦！', `${result.rewardName} 已经兑换成功，去找爸爸妈妈领取吧。`);
-          }
+          notify('换到啦！', `${result.rewardName} 已经兑换成功，去找爸爸妈妈领取吧。`);
         } catch (e: any) {
-          notifyError(e.message, '申请失败');
+          notifyError(e.message, '兑换失败');
         } finally {
           setRedeeming(null);
         }
@@ -134,7 +122,6 @@ export default function ChildShopScreen() {
   }
 
   const renderRewardCard = ({ item, index }: { item: Reward; index: number }) => {
-    const submitted = pendingRewardIds.has(item.id);
     const canAfford = currentPoints >= item.points_cost;
     const busy = redeeming === item.id;
     const iconBg = ICON_BG_COLORS[index % ICON_BG_COLORS.length];
@@ -142,17 +129,15 @@ export default function ChildShopScreen() {
 
     return (
       <TouchableOpacity
-        style={[styles.gridCard, { width: cardWidth }, submitted && styles.gridCardSubmitted]}
+        style={[styles.gridCard, { width: cardWidth }]}
         onPress={() => handleRedeem(item)}
         activeOpacity={0.8}
-        disabled={!canAfford || submitted || busy}
+        disabled={!canAfford || busy}
         accessibilityRole="button"
         accessibilityLabel={
-          submitted
-            ? `${item.name}，已提交等待家长确认`
-            : canAfford
-              ? `兑换 ${item.name}，需要 ${item.points_cost} 颗星星`
-              : `${item.name}，还差 ${item.points_cost - currentPoints} 颗星星`
+          canAfford
+            ? `兑换 ${item.name}，需要 ${item.points_cost} 颗星星`
+            : `${item.name}，还差 ${item.points_cost - currentPoints} 颗星星`
         }
       >
         {/* 圆形图标区 */}
@@ -168,14 +153,14 @@ export default function ChildShopScreen() {
         <Text style={styles.gridName} numberOfLines={2}>{item.name}</Text>
 
         {/* 积分 */}
-        <Text style={[styles.gridCost, canAfford || submitted ? styles.costAfford : styles.costCant]}>
+        <Text style={[styles.gridCost, canAfford ? styles.costAfford : styles.costCant]}>
           {POINTS_MARK} {item.points_cost}
         </Text>
 
         {/* 进度条 */}
         <View style={styles.gridProgressBg}>
           <LinearGradient
-            colors={submitted || canAfford ? ['#6EE7B7', '#34D399'] : ['#7C5CFC', '#F0ABFC']}
+            colors={canAfford ? ['#6EE7B7', '#34D399'] : ['#7C5CFC', '#F0ABFC']}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 0 }}
             style={[styles.gridProgressFill, { width: `${progress}%` as any }]}
@@ -183,17 +168,11 @@ export default function ChildShopScreen() {
         </View>
 
         {/* 兑换按钮（非交互元素，点击交给整张卡片处理） */}
-        {submitted ? (
-          <View style={[styles.gridRedeemBtn, styles.redeemSubmitted]}>
-            <Text style={styles.redeemSubmittedText}>等爸爸妈妈同意 ⏳</Text>
-          </View>
-        ) : (
-          <View style={[styles.gridRedeemBtn, canAfford ? styles.redeemActive : styles.redeemDisabled]}>
-            <Text style={[styles.gridRedeemText, !canAfford && styles.redeemTextDisabled]}>
-              {busy ? '提交中...' : canAfford ? '立即兑换 ✨' : `还差 ${item.points_cost - currentPoints}`}
-            </Text>
-          </View>
-        )}
+        <View style={[styles.gridRedeemBtn, canAfford ? styles.redeemActive : styles.redeemDisabled]}>
+          <Text style={[styles.gridRedeemText, !canAfford && styles.redeemTextDisabled]}>
+            {busy ? '兑换中...' : canAfford ? '立即兑换 ✨' : `还差 ${item.points_cost - currentPoints}`}
+          </Text>
+        </View>
       </TouchableOpacity>
     );
   };
@@ -243,16 +222,6 @@ export default function ChildShopScreen() {
           <Text style={styles.sectionTitle}>星愿池</Text>
           <Text style={styles.sectionCount}>{rewards.length} 个心愿</Text>
         </View>
-
-        {/* 待确认提示条 */}
-        {pendingRewardIds.size > 0 && (
-          <View style={styles.noticeBar}>
-            <Ionicons name={APP_ICONS.hourglass} size={16} color={COLORS.accent} />
-            <Text style={styles.noticeText}>
-              已提交 {pendingRewardIds.size} 个心愿，等爸爸妈妈同意就好啦
-            </Text>
-          </View>
-        )}
 
         {/* 礼物网格 */}
         {rewards.length === 0 ? (
@@ -365,11 +334,6 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255,255,255,0.15)',
     alignItems: 'center',
   },
-  // 已提交待确认：整卡降饱和，与可兑换状态明确区分
-  gridCardSubmitted: {
-    opacity: 0.7,
-    borderColor: 'rgba(255,217,61,0.4)',
-  },
   gridIconWrap: {
     width: 72,
     height: 72,
@@ -416,28 +380,6 @@ const styles = StyleSheet.create({
   },
   gridRedeemText: { fontSize: FONTS.small, fontWeight: '800', color: '#FFFFFF' },
   redeemTextDisabled: { color: 'rgba(255,255,255,0.4)' },
-  // 已提交待确认态
-  redeemSubmitted: {
-    backgroundColor: 'rgba(255,217,61,0.22)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,217,61,0.5)',
-  },
-  redeemSubmittedText: { fontSize: FONTS.small, fontWeight: '800', color: COLORS.accent },
-
-  // 待确认提示条
-  noticeBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SPACING.xs,
-    backgroundColor: 'rgba(255,217,61,0.15)',
-    borderRadius: RADIUS.lg,
-    borderWidth: 1,
-    borderColor: 'rgba(255,217,61,0.35)',
-    paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.sm,
-    marginBottom: SPACING.md,
-  },
-  noticeText: { fontSize: FONTS.small, color: COLORS.accent, fontWeight: '600' },
 
   // 兑换历史
   historySection: { marginTop: SPACING.lg },
