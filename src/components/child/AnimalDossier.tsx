@@ -52,6 +52,7 @@ export function buildOceanDossier(
     name: animal.name,
     enName: fact.enName,
     emoji: animal.emoji,
+    glyph: animal.glyph,
     color: animal.color,
     category: fact.category,
     description: animal.description,

@@ -1,5 +1,6 @@
 import type { ComponentProps } from 'react';
 import type { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import type { DinoGlyphName } from './dinoGlyphs';
 
 /**
  * 统一图标表
@@ -97,11 +98,13 @@ export const APP_ICONS = {
 
 export type AppIconKey = keyof typeof APP_ICONS;
 
-/** 图标描述：矢量优先（mci/ion），emoji 仅在显式指定时使用 */
+/** 图标描述：矢量优先（dino/mci/ion），emoji 仅在显式指定时使用 */
 export interface IconSpec {
   emoji?: string;
   ion?: IoniconName;
   mci?: MCIName;
+  /** 恐龙/海马专属剪影字形（DinoIcons 字体） */
+  dino?: DinoGlyphName;
   /** 矢量图标的类别色，用于图标本体与底色芯片 */
   tint?: string;
 }

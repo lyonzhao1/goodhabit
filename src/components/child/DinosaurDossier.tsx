@@ -39,6 +39,7 @@ export function buildDinoDossier(
     name: dino.name,
     enName: dino.enName,
     emoji: dino.emoji,
+    glyph: dino.glyph,
     color: dino.color,
     category: dino.category,
     description: dino.description,

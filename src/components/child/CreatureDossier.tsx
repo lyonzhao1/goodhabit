@@ -8,6 +8,8 @@ import { APP_ICONS, type IoniconName } from '../../constants/icons';
 import type { AnimalMotion } from '../../constants/oceanAnimalFacts';
 import { LivingAnimal } from './animations/LivingAnimal';
 import { OceanBackdrop } from './animations/OceanBackdrop';
+import DinoIcons from '../common/DinoIcons';
+import type { DinoGlyphName } from '../../constants/dinoGlyphs';
 
 /**
  * CreatureDossier —— 通用收集物图鉴详情页
@@ -45,6 +47,8 @@ export interface CreatureDossierData {
   name: string;
   enName: string;
   emoji: string;
+  /** 专属矢量字形（恐龙/海马），有则优先于 emoji */
+  glyph?: string;
   /** 主题色，用于趣味知识序号底色与按钮 */
   color: string;
   category: string;
@@ -140,6 +144,7 @@ export function CreatureDossier({
                     <Animated.View entering={ZoomIn.springify().damping(14).delay(80)}>
                       <LivingAnimal
                         emoji={creature.emoji}
+                        glyph={creature.glyph}
                         motion={creature.motion}
                         size={96}
                         intensity={1}
@@ -150,7 +155,13 @@ export function CreatureDossier({
                 ) : (
                   <View style={styles.lockedStage}>
                     {/* 看得清的「沉睡」形象：孩子知道自己在为谁努力 */}
-                    <Text style={styles.lockedSilhouette}>{creature.emoji}</Text>
+                    {creature.glyph ? (
+                      <View style={styles.lockedGlyph}>
+                        <DinoIcons name={creature.glyph as DinoGlyphName} size={104} color="#5A6B7A" />
+                      </View>
+                    ) : (
+                      <Text style={styles.lockedSilhouette}>{creature.emoji}</Text>
+                    )}
                     <View style={styles.lockBadge}>
                       <Ionicons name={APP_ICONS.lock} size={18} color="#FFFFFF" />
                     </View>
@@ -213,7 +224,11 @@ export function CreatureDossier({
                             { left: `${Math.max(0, Math.min(1, creature.timeline.ratio)) * 100}%` },
                           ]}
                         >
-                          <Text style={styles.scaleMarkerEmoji}>{creature.emoji}</Text>
+                          {creature.glyph ? (
+                            <DinoIcons name={creature.glyph as DinoGlyphName} size={34} color={creature.color} />
+                          ) : (
+                            <Text style={styles.scaleMarkerEmoji}>{creature.emoji}</Text>
+                          )}
                         </Animated.View>
                       </View>
                       <View style={styles.scaleLabels}>
@@ -386,6 +401,7 @@ const styles = StyleSheet.create({
   },
   lockedStage: { alignItems: 'center', justifyContent: 'center' },
   lockedSilhouette: { fontSize: 88, opacity: 0.5 },
+  lockedGlyph: { opacity: 0.5 },
   lockBadge: {
     position: 'absolute',
     right: -8,

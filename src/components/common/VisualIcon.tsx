@@ -2,6 +2,7 @@ import React from 'react';
 import { Text, StyleSheet, View, StyleProp, TextStyle } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import type { IconSpec } from '../../constants/icons';
+import DinoIcons from './DinoIcons';
 
 interface VisualIconProps {
   spec: IconSpec;
@@ -19,6 +20,14 @@ interface VisualIconProps {
  * 导致整行文字跳动。
  */
 export default function VisualIcon({ spec, size = 24, color = '#FFFFFF', style }: VisualIconProps) {
+  if (spec.dino) {
+    return (
+      <View style={styles.ionWrap}>
+        <DinoIcons name={spec.dino} size={Math.round(size * 1.15)} color={spec.tint ?? color} />
+      </View>
+    );
+  }
+
   if (spec.mci) {
     return (
       <View style={styles.ionWrap}>

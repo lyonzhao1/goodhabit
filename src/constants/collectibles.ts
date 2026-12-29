@@ -17,6 +17,8 @@ export interface Collectible {
   id: number;
   name: string;
   emoji: string;
+  /** 专属矢量字形名（恐龙全部、海马），有则优先于 emoji 展示 */
+  glyph?: string;
   unlockPoints: number;
   description: string;
   color: string;

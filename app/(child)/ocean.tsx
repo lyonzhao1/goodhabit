@@ -25,6 +25,10 @@ import {
 } from '../../src/constants/collectibles';
 import { COLORS, FONTS, RADIUS, SPACING, hexToRgba } from '../../src/constants/theme';
 import { APP_ICONS, POINTS_MARK } from '../../src/constants/icons';
+import { getAnimalVisual } from '../../src/constants/oceanAnimals';
+import VisualIcon from '../../src/components/common/VisualIcon';
+import DinoIcons from '../../src/components/common/DinoIcons';
+import type { DinoGlyphName } from '../../src/constants/dinoGlyphs';
 import { AnimalDossier, buildOceanDossier } from '../../src/components/child/AnimalDossier';
 import { DinosaurDossier, buildDinoDossier } from '../../src/components/child/DinosaurDossier';
 import { IntroMovie } from '../../src/components/child/IntroMovie';
@@ -171,7 +175,7 @@ export default function OceanScreen() {
 
             {chapterProgress.next ? (
               <View style={styles.nextRow}>
-                <Text style={styles.nextEmoji}>{chapterProgress.next.emoji}</Text>
+                <VisualIcon spec={getAnimalVisual(chapterProgress.next)} size={24} color="#FFFFFF" />
                 <Text style={styles.nextText}>
                   下一位神秘朋友还差{' '}
                   {Math.max(0, chapterProgress.next.unlockPoints - totalPoints)} 颗星星
@@ -286,6 +290,7 @@ export default function OceanScreen() {
                       >
                         <LivingAnimal
                           emoji={creature.emoji}
+                          glyph={creature.glyph}
                           motion={motion}
                           size={cardSize * 0.34}
                           intensity={0.45}
@@ -296,9 +301,19 @@ export default function OceanScreen() {
                       <View style={styles.lockedWrap}>
                         {/* 看得清的「沉睡」形象：孩子知道自己在为谁努力，
                             小锁挂在角落而不是挡住脸 */}
-                        <Text style={[styles.lockedEmoji, { fontSize: cardSize * 0.36 }]}>
-                          {creature.emoji}
-                        </Text>
+                        {creature.glyph ? (
+                          <View style={styles.lockedGlyph}>
+                            <DinoIcons
+                              name={creature.glyph as DinoGlyphName}
+                              size={cardSize * 0.42}
+                              color="rgba(255,255,255,0.85)"
+                            />
+                          </View>
+                        ) : (
+                          <Text style={[styles.lockedEmoji, { fontSize: cardSize * 0.36 }]}>
+                            {creature.emoji}
+                          </Text>
+                        )}
                         <View style={styles.lockBadge}>
                           <Ionicons name={APP_ICONS.lock} size={11} color="#FFFFFF" />
                         </View>
@@ -468,6 +483,7 @@ const styles = StyleSheet.create({
   // 未解锁：形象看得清（半透明「沉睡」感），锁挂在右上角不挡脸
   lockedWrap: { alignItems: 'center', justifyContent: 'center' },
   lockedEmoji: { opacity: 0.55 },
+  lockedGlyph: { opacity: 0.55 },
   lockBadge: {
     position: 'absolute',
     top: -6,

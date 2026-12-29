@@ -296,6 +296,7 @@ export function IntroMovie({ dossier, onClose }: Props) {
               />
               <LivingAnimal
                 emoji={dossier.emoji}
+                glyph={dossier.glyph}
                 motion={dossier.motion}
                 size={index === 0 ? 128 : 92}
                 intensity={1.1}

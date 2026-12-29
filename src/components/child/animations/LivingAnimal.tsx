@@ -9,6 +9,8 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import type { AnimalMotion } from '../../../constants/oceanAnimalFacts';
+import type { DinoGlyphName } from '../../../constants/dinoGlyphs';
+import DinoIcons from '../../common/DinoIcons';
 
 /**
  * LivingAnimal —— 让 emoji 动物真正「活起来」
@@ -84,6 +86,8 @@ const MOTION_SPECS: Record<AnimalMotion, MotionSpec> = {
 
 interface Props {
   emoji: string;
+  /** 有专属矢量字形时优先渲染字形（恐龙/海马），名字与形象一一对应 */
+  glyph?: string;
   motion: AnimalMotion;
   /** emoji 字号，同时决定容器与光晕大小 */
   size?: number;
@@ -98,6 +102,7 @@ interface Props {
 
 export function LivingAnimal({
   emoji,
+  glyph,
   motion,
   size = 64,
   intensity = 1,
@@ -176,7 +181,11 @@ export function LivingAnimal({
         />
       ) : null}
       <Animated.View style={[styles.body, bodyStyle]}>
-        <Text style={{ fontSize: size, lineHeight: size * 1.2 }}>{emoji}</Text>
+        {glyph ? (
+          <DinoIcons name={glyph as DinoGlyphName} size={size * 1.2} color={glowColor} />
+        ) : (
+          <Text style={{ fontSize: size, lineHeight: size * 1.2 }}>{emoji}</Text>
+        )}
       </Animated.View>
     </View>
   );
