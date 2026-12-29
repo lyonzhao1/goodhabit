@@ -317,7 +317,7 @@ export default function ParentTasksScreen() {
                 style={[styles.childChip, selectedChildId === child.id && styles.childChipActive]}
                 onPress={() => setSelectedChildId(child.id)}
               >
-                <Avatar name={child.name} color={child.avatar_color} size={36} />
+                <Avatar childId={child.id} name={child.name} color={child.avatar_color} size={36} />
                 <Text style={[styles.childChipName, selectedChildId === child.id && styles.childChipNameActive]}>
                   {child.name}
                 </Text>

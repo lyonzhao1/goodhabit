@@ -1,4 +1,5 @@
 import React from 'react';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import type { ColorValue } from 'react-native';
@@ -25,16 +26,17 @@ function TabIcon({
 }
 
 export default function ParentLayout() {
+  const { bottom } = useSafeAreaInsets();
   return (
     <Tabs
       screenOptions={{
         tabBarActiveTintColor: COLORS.primary,
-        tabBarInactiveTintColor: COLORS.textMuted,
+        tabBarInactiveTintColor: '#657876',
         tabBarStyle: {
           backgroundColor: COLORS.white,
           borderTopColor: COLORS.border,
-          height: 64,
-          paddingBottom: 8,
+          height: 56 + Math.max(8, bottom),
+          paddingBottom: Math.max(8, bottom),
         },
         tabBarLabelStyle: { fontSize: 13, fontWeight: '600' },
         headerShown: false,

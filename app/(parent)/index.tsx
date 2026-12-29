@@ -16,10 +16,11 @@ import { useChildStore } from '../../src/store/childStore';
 import { useModeStore } from '../../src/store/modeStore';
 import { getChildren } from '../../src/services/childService';
 import { getRewards } from '../../src/services/rewardService';
+import Sticker from '../../src/components/common/Sticker';
 import { Avatar } from '../../src/components/common/Avatar';
-import { APP_ICONS, POINTS_MARK } from '../../src/constants/icons';
+import { APP_ICONS } from '../../src/constants/icons';
 import { notifyError, confirmAction } from '../../src/utils/dialog';
-import { COLORS, FONTS, SPACING, RADIUS } from '../../src/constants/theme';
+import { COLORS, FONTS, SPACING, RADIUS, hexToRgba } from '../../src/constants/theme';
 import { Database } from '../../src/services/supabase';
 
 type Child = Database['children'];
@@ -59,49 +60,44 @@ export default function ParentHomeScreen() {
     setRefreshing(false);
   }
 
-  // 进入 / 退出儿童模式均无需 PIN（家长已登录）；退出仅保留一次轻量确认，见 (child)/_layout.tsx
+  // 家长点按钮进入儿童模式，返回时需要长按右上角。
   function handleSwitchToChild(child: Child) {
     switchToChildMode(child);
     router.replace('/(child)');
   }
 
   return (
-    <SafeAreaView style={styles.safe}>
+    <SafeAreaView edges={['top', 'left', 'right']} style={styles.safe}>
       <ScrollView
         contentContainerStyle={styles.container}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />}
       >
-        {/* 顶部 Header - 蓝色渐变风格 */}
         <View style={styles.header}>
-          <View style={styles.headerContent}>
-            <View style={styles.headerTop}>
-              <View>
-                <Text style={styles.greeting}>你好，家长</Text>
-                <Text style={styles.subtitle}>{user?.email}</Text>
-              </View>
-              <TouchableOpacity
-                onPress={() =>
-                  confirmAction({
-                    title: '退出登录',
-                    message: '确定要退出吗？',
-                    confirmText: '退出',
-                    destructive: true,
-                    onConfirm: () => {
-                      signOut();
-                    },
-                  })
-                }
-                accessibilityRole="button"
-                accessibilityLabel="退出登录"
-              >
-                <View style={styles.logoutChip}>
-                  <Ionicons name={APP_ICONS.logout} size={14} color={COLORS.white} />
-                  <Text style={styles.logoutText}>退出</Text>
-                </View>
-              </TouchableOpacity>
-            </View>
-
+          <Sticker id={5} size={66} />
+          <View style={styles.account}>
+            <Text style={styles.greeting}>你好，家长</Text>
+            <Text style={styles.subtitle} numberOfLines={1} ellipsizeMode="middle">{user?.email}</Text>
           </View>
+          <TouchableOpacity
+            onPress={() =>
+              confirmAction({
+                title: '退出登录',
+                message: '确定要退出吗？',
+                confirmText: '退出',
+                destructive: true,
+                onConfirm: () => {
+                  signOut();
+                },
+              })
+            }
+            accessibilityRole="button"
+            accessibilityLabel="退出登录"
+          >
+            <View style={styles.logoutChip}>
+              <Ionicons name={APP_ICONS.logout} size={18} color={COLORS.white} />
+              <Text style={styles.logoutText}>退出</Text>
+            </View>
+          </TouchableOpacity>
         </View>
 
         {/* 新手引导：任务有了但礼物没备，动机链会断在星愿池 */}
@@ -114,11 +110,12 @@ export default function ParentHomeScreen() {
           >
             <Ionicons name={APP_ICONS.tabShop} size={22} color={COLORS.warning} />
             <View style={{ flex: 1 }}>
-              <Text style={styles.setupTitle}>还差一步：备几个礼物</Text>
+              <Text style={styles.setupTitle}>给星愿池添个礼物吧</Text>
               <Text style={styles.setupDesc}>
-                孩子赚的星星要有处花，第一天才有动力。点我去布置星愿池 →
+                一起选个小心愿，比如周末去公园。
               </Text>
             </View>
+            <Ionicons name={APP_ICONS.forward} size={18} color="#835E30" />
           </TouchableOpacity>
         )}
 
@@ -126,26 +123,27 @@ export default function ParentHomeScreen() {
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>我的宝贝</Text>
-            <TouchableOpacity
-              style={styles.addButton}
-              onPress={() => router.push('/(parent)/child/add')}
-              accessibilityRole="button"
-              accessibilityLabel="添加小朋友"
-            >
-              <Ionicons name={APP_ICONS.add} size={16} color={COLORS.white} />
-              <Text style={styles.addButtonText}>添加</Text>
-            </TouchableOpacity>
+            {children.length > 0 && (
+              <TouchableOpacity
+                style={styles.addButton}
+                onPress={() => router.push('/(parent)/child/add')}
+                accessibilityRole="button"
+                accessibilityLabel="添加小朋友"
+              >
+                <Ionicons name={APP_ICONS.add} size={20} color={COLORS.primary} />
+                <Text style={styles.addButtonText}>添加小朋友</Text>
+              </TouchableOpacity>
+            )}
           </View>
 
           {children.length === 0 ? (
             <View style={styles.emptyCard}>
-              <View style={styles.emptyIconWrap}>
-                <Ionicons name={APP_ICONS.tabChildren} size={32} color={COLORS.primary} />
-              </View>
-              <Text style={styles.emptyTitle}>还没有添加小朋友</Text>
-              <Text style={styles.emptyDesc}>点击右上角「添加」开始吧</Text>
+              <Sticker id={15} size={116} />
+              <Text style={styles.emptyTitle}>和孩子一起摘星星</Text>
+              <Text style={styles.emptyDesc}>先取个名字，挑一张喜欢的头像吧。</Text>
               <TouchableOpacity
                 style={styles.emptyAddBtn}
+                accessibilityRole="button"
                 onPress={() => router.push('/(parent)/child/add')}
               >
                 <Text style={styles.emptyAddBtnText}>添加小朋友</Text>
@@ -153,37 +151,45 @@ export default function ParentHomeScreen() {
             </View>
           ) : (
             children.map((child) => (
-              <View
-                key={child.id}
-                style={[styles.childCard, { borderLeftColor: child.avatar_color }]}
-              >
-                {/* 上半区：点卡片 = 管理这个孩子的任务/礼物/记录 */}
-                <TouchableOpacity
-                  onPress={() => router.push(`/(parent)/child/${child.id}`)}
-                  activeOpacity={0.8}
-                  accessibilityRole="button"
-                  accessibilityLabel={`管理 ${child.name} 的任务和礼物`}
-                >
-                  <View style={styles.childLeft}>
-                    <Avatar name={child.name} color={child.avatar_color} size={56} />
+              <View key={child.id} style={styles.childCard}>
+                <View style={styles.childLeft}>
+                  <TouchableOpacity
+                    onPress={() => router.push({ pathname: '/(parent)/child/[id]', params: { id: child.id, editAvatar: '1' } })}
+                    style={[styles.avatarWrap, { backgroundColor: hexToRgba(child.avatar_color, 0.2) }]}
+                    accessibilityRole="button"
+                    accessibilityLabel={`给${child.name}换头像`}
+                  >
+                    <Avatar childId={child.id} name={child.name} color={child.avatar_color} size={60} />
+                    <View style={styles.editBadge}>
+                      <Ionicons name={APP_ICONS.edit} size={14} color={COLORS.white} />
+                    </View>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={styles.manage}
+                    onPress={() => router.push(`/(parent)/child/${child.id}`)}
+                    activeOpacity={0.8}
+                    accessibilityRole="button"
+                    accessibilityLabel={`管理 ${child.name} 的任务和礼物`}
+                  >
                     <View style={styles.childText}>
-                      <Text style={styles.childName}>{child.name}</Text>
-                      <View style={styles.pointsRow}>
-                        <View style={styles.pointsChip}>
-                          <Text style={styles.pointsChipText}>
-                            {POINTS_MARK} {child.current_points} 可用
-                          </Text>
+                      <View style={styles.nameRow}>
+                        <Text style={styles.childName} numberOfLines={1}>{child.name}</Text>
+                        <View style={styles.arrowWrap}>
+                          <Text style={styles.manageText}>管理</Text>
+                          <Ionicons name={APP_ICONS.forward} size={16} color={COLORS.primary} />
                         </View>
                       </View>
-                      <Text style={styles.childTotalPoints}>
-                        累计 {child.total_points} 分 · 点卡片管理
-                      </Text>
+                      <View style={styles.pointsRow}>
+                        <View style={styles.pointsChip}>
+                          <Sticker id="star" size={20} />
+                          <Text style={styles.pointsChipText}>可用 {child.current_points}</Text>
+                        </View>
+                        <Text style={styles.childTotalPoints}>累计 {child.total_points} 颗</Text>
+                      </View>
                     </View>
-                    <View style={styles.arrowWrap}>
-                      <Ionicons name={APP_ICONS.forward} size={18} color={COLORS.textMuted} />
-                    </View>
-                  </View>
-                </TouchableOpacity>
+                  </TouchableOpacity>
+                </View>
 
                 {/* 下半区：醒目的大按钮 = 把设备交给孩子玩 */}
                 <TouchableOpacity
@@ -193,13 +199,14 @@ export default function ParentHomeScreen() {
                   accessibilityLabel={`把设备交给 ${child.name}，进入儿童模式`}
                 >
                   <LinearGradient
-                    colors={['#13796F', '#42B59F']}
+                    colors={['#168476', '#09695F']}
                     start={{ x: 0, y: 0 }}
                     end={{ x: 1, y: 0 }}
                     style={styles.playBtn}
                   >
-                    <Ionicons name={APP_ICONS.points} size={18} color="#FFD93D" />
-                    <Text style={styles.playBtnText}>交给 {child.name} 去摘星星</Text>
+                    <Sticker id="star" size={26} />
+                    <Text style={[styles.playBtnText, { flexShrink: 1 }]} numberOfLines={1}>交给 {child.name}</Text>
+                    <Text style={styles.playBtnText} numberOfLines={1}>去摘星星</Text>
                     <Ionicons name={APP_ICONS.forward} size={16} color="rgba(255,255,255,0.9)" />
                   </LinearGradient>
                 </TouchableOpacity>
@@ -214,35 +221,20 @@ export default function ParentHomeScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: COLORS.background },
-  container: { paddingBottom: SPACING.xxl },
-
-  // 顶部 Header
+  container: { width: '100%', maxWidth: 680, alignSelf: 'center', paddingBottom: SPACING.xxl },
   header: {
-    backgroundColor: COLORS.primary,
-    paddingBottom: SPACING.md,
-    borderBottomLeftRadius: RADIUS.xxl,
-    borderBottomRightRadius: RADIUS.xxl,
-    overflow: 'hidden',
+    flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16,
+    paddingVertical: 22, borderBottomLeftRadius: RADIUS.xl, borderBottomRightRadius: RADIUS.xl,
+    backgroundColor: COLORS.primaryDark,
   },
-  headerContent: { padding: SPACING.md },
-  headerTop: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: SPACING.md,
-  },
-  greeting: { fontSize: FONTS.title, fontWeight: '800', color: COLORS.white },
-  subtitle: { fontSize: FONTS.small, color: 'rgba(255,255,255,0.7)', marginTop: 2 },
+  account: { flex: 1, gap: 4 },
+  greeting: { fontSize: 23, fontWeight: '800', color: COLORS.white },
+  subtitle: { fontSize: FONTS.tiny, color: '#C9F2E9' },
   logoutChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    paddingHorizontal: SPACING.md,
-    paddingVertical: 6,
-    borderRadius: RADIUS.full,
+    flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10,
+    minHeight: 44, borderRadius: RADIUS.full, backgroundColor: 'rgba(255,255,255,0.12)',
   },
-  logoutText: { color: COLORS.white, fontSize: FONTS.small, fontWeight: '600' },
+  logoutText: { color: COLORS.white, fontSize: FONTS.tiny, fontWeight: '600' },
 
   // 新手引导横幅
   setupBanner: {
@@ -252,7 +244,7 @@ const styles = StyleSheet.create({
     marginHorizontal: SPACING.md,
     marginTop: SPACING.md,
     padding: SPACING.md,
-    backgroundColor: '#FFF7E8',
+    backgroundColor: '#FFEDD1',
     borderRadius: RADIUS.lg,
     borderWidth: 1,
     borderColor: '#FFB34766',
@@ -261,19 +253,14 @@ const styles = StyleSheet.create({
   setupDesc: { fontSize: FONTS.tiny, color: COLORS.textSecondary, marginTop: 2, lineHeight: 18 },
 
   // 孩子列表
-  section: { padding: SPACING.md },
-  sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: SPACING.md },
-  sectionTitle: { fontSize: FONTS.large, fontWeight: '800', color: COLORS.textPrimary },
-  addButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: COLORS.primary,
-    paddingHorizontal: SPACING.md,
-    paddingVertical: 8,
-    borderRadius: RADIUS.full,
+  section: { padding: 16 },
+  sectionHeader: {
+    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+    marginBottom: 10, flexWrap: 'wrap',
   },
-  addButtonText: { color: COLORS.white, fontSize: FONTS.small, fontWeight: '700' },
+  sectionTitle: { fontSize: 22, fontWeight: '800', color: '#163F46' },
+  addButton: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44, paddingHorizontal: 4 },
+  addButtonText: { color: COLORS.primary, fontSize: FONTS.small, fontWeight: '700' },
 
   // 空状态
   emptyCard: {
@@ -287,15 +274,6 @@ const styles = StyleSheet.create({
     shadowRadius: 12,
     elevation: 4,
   },
-  emptyIconWrap: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    backgroundColor: COLORS.primary + '14',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: SPACING.sm,
-  },
   emptyTitle: { fontSize: FONTS.large, fontWeight: '700', color: COLORS.textPrimary },
   emptyDesc: { fontSize: FONTS.small, color: COLORS.textSecondary, marginTop: 4 },
   emptyAddBtn: {
@@ -307,49 +285,33 @@ const styles = StyleSheet.create({
   },
   emptyAddBtnText: { color: COLORS.white, fontSize: FONTS.regular, fontWeight: '700' },
 
-  // 孩子卡片：上半区管理、下半区「交给孩子玩」大按钮，两种操作不再混淆
   childCard: {
-    backgroundColor: COLORS.white,
-    borderRadius: RADIUS.xl,
-    marginBottom: SPACING.md,
-    borderLeftWidth: 5,
-    overflow: 'hidden',
-    shadowColor: COLORS.cardShadow,
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 1,
-    shadowRadius: 10,
-    elevation: 3,
+    backgroundColor: COLORS.white, borderRadius: RADIUS.xl, marginBottom: SPACING.md,
+    padding: 16, borderWidth: 1, borderBottomWidth: 3, borderColor: '#EEE4D1',
   },
-  childLeft: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md, padding: SPACING.md },
-  playBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 13,
-    marginHorizontal: SPACING.md,
-    marginBottom: SPACING.md,
-    borderRadius: RADIUS.lg,
+  childLeft: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 16 },
+  avatarWrap: { padding: 4, borderRadius: RADIUS.full },
+  editBadge: {
+    position: 'absolute', bottom: -1, right: -1,
+    padding: 5, borderRadius: RADIUS.full, backgroundColor: COLORS.primary,
+    borderWidth: 2, borderColor: COLORS.white,
   },
-  playBtnText: { color: COLORS.white, fontSize: FONTS.regular, fontWeight: '800' },
-  childText: { flex: 1 },
-  childName: { fontSize: FONTS.large, fontWeight: '800', color: COLORS.textPrimary },
-  pointsRow: { flexDirection: 'row', alignItems: 'center', marginTop: 4 },
+  manage: { flex: 1 },
+  childText: { gap: 8 },
+  nameRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 4 },
+  childName: { flexShrink: 1, fontSize: FONTS.large, fontWeight: '800', color: '#163F46' },
+  arrowWrap: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  manageText: { color: COLORS.primary, fontWeight: '700', fontSize: FONTS.tiny },
+  pointsRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   pointsChip: {
-    backgroundColor: COLORS.accentLight,
-    paddingHorizontal: SPACING.sm,
-    paddingVertical: 2,
-    borderRadius: RADIUS.full,
+    flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#FFF2CC',
+    paddingHorizontal: 8, paddingVertical: 3, borderRadius: RADIUS.full,
   },
-  pointsChipText: { fontSize: FONTS.small, color: COLORS.accent, fontWeight: '700' },
-  childTotalPoints: { fontSize: FONTS.tiny, color: COLORS.textMuted, marginTop: 3 },
-  arrowWrap: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: COLORS.background,
-    alignItems: 'center',
-    justifyContent: 'center',
+  pointsChipText: { fontSize: FONTS.tiny, color: '#89430A', fontWeight: '700' },
+  childTotalPoints: { fontSize: FONTS.tiny, color: COLORS.textSecondary },
+  playBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+    padding: 12, borderRadius: RADIUS.md,
   },
-  arrow: { fontSize: 22, color: COLORS.textMuted, fontWeight: '600' },
+  playBtnText: { flexShrink: 0, color: COLORS.white, fontSize: FONTS.regular, fontWeight: '800' },
 });

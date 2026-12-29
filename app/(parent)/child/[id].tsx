@@ -30,7 +30,9 @@ import {
   getCompletionHistory,
 } from '../../../src/services/taskService';
 import { adjustPoints, getPointAdjustments } from '../../../src/services/pointService';
-import { Avatar } from '../../../src/components/common/Avatar';
+import { Avatar, saveAvatar, useAvatar } from '../../../src/components/common/Avatar';
+import { AvatarPicker } from '../../../src/components/common/AvatarPicker';
+import type { AvatarChoice } from '../../../src/store/avatarStore';
 import { Card } from '../../../src/components/common/Card';
 import { Button } from '../../../src/components/common/Button';
 import VisualIcon from '../../../src/components/common/VisualIcon';
@@ -42,7 +44,7 @@ import {
   resolveTaskVisual,
 } from '../../../src/constants/icons';
 import { notify, notifyError, confirmAction } from '../../../src/utils/dialog';
-import { COLORS, FONTS, SPACING, RADIUS, AVATAR_COLORS } from '../../../src/constants/theme';
+import { COLORS, FONTS, SPACING, RADIUS } from '../../../src/constants/theme';
 import { DEFAULT_TASKS } from '../../../src/constants/defaults';
 import { Database } from '../../../src/services/supabase';
 
@@ -52,9 +54,9 @@ type Child = Database['children'];
 type TabType = 'tasks' | 'history' | 'adjust' | 'redeem';
 
 export default function ChildDetailScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, editAvatar } = useLocalSearchParams<{ id: string; editAvatar?: string }>();
   const { user } = useAuthStore();
-  const { updateChild } = useChildStore();
+  const { updateChild, removeChild } = useChildStore();
 
   const [child, setChild] = useState<Child | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -81,7 +83,10 @@ export default function ChildDetailScreen() {
   const [adjustLoading, setAdjustLoading] = useState(false);
   const [addingDefaults, setAddingDefaults] = useState(false);
 
-  // 编辑名字/头像色（服务层早有 updateChild，这里补上界面入口）
+  // 头像草稿仅在保存后同步到其他页面，取消时保留原图。
+  const savedAvatar = useAvatar(id);
+  const [draft, setDraft] = useState<AvatarChoice>();
+  const [picking, setPicking] = useState(false);
   const [editModal, setEditModal] = useState(false);
   const [editName, setEditName] = useState('');
   const [editColor, setEditColor] = useState('');
@@ -260,20 +265,38 @@ export default function ChildDetailScreen() {
 
   function openEdit() {
     if (!child) return;
+    setDraft(undefined);
     setEditName(child.name);
     setEditColor(child.avatar_color);
     setEditModal(true);
   }
+
+  useEffect(() => {
+    if (editAvatar === '1' && child?.id === id) {
+      router.setParams({ editAvatar: undefined });
+      openEdit();
+    }
+  }, [editAvatar, child?.id, id]);
 
   async function handleSaveEdit() {
     if (!id || !child) return;
     if (!editName.trim()) { notify('提示', '名字不能为空'); return; }
     setEditLoading(true);
     try {
-      await saveChild(id, { name: editName.trim(), avatar_color: editColor });
-      const refreshed = await getChild(id);
-      setChild(refreshed);
-      updateChild(id, refreshed);
+      if (editName.trim() !== child.name || editColor !== child.avatar_color) {
+        const changes = { name: editName.trim(), avatar_color: editColor };
+        await saveChild(id, changes);
+        setChild({ ...child, ...changes });
+        updateChild(id, changes);
+      }
+      if (draft !== undefined) {
+        try {
+          await saveAvatar(id, draft);
+        } catch {
+          notify('头像未保存', '请检查设备剩余空间后再试。名字和颜色已保留。');
+          return;
+        }
+      }
       setEditModal(false);
       notify('改好啦', '名字和头像已更新，星星一个不少');
     } catch (e: any) {
@@ -288,6 +311,8 @@ export default function ChildDetailScreen() {
     setDeleteLoading(true);
     try {
       await deleteChild(child.id);
+      removeChild(child.id);
+      await saveAvatar(child.id, null).catch(() => notify('孩子已删除', '本机头像清理失败，请检查设备存储。'));
       setDeleteModal(false);
       router.back();
     } catch (e: any) {
@@ -326,7 +351,7 @@ export default function ChildDetailScreen() {
     });
   }
 
-  if (!child) {
+  if (!child || child.id !== id) {
     return (
       <SafeAreaView style={styles.safe}>
         <Text style={{ padding: SPACING.md, color: COLORS.textSecondary }}>加载中...</Text>
@@ -348,11 +373,11 @@ export default function ChildDetailScreen() {
             <Text style={styles.backBtn}>返回</Text>
           </View>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.childInfo} onPress={openEdit} accessibilityRole="button" accessibilityLabel="编辑名字和头像色">
-          <Avatar name={child.name} color={child.avatar_color} size={40} />
-          <View>
-            <Text style={styles.childName}>{child.name}</Text>
-            <Text style={styles.childPoints}>
+        <TouchableOpacity style={styles.childInfo} onPress={openEdit} accessibilityRole="button" accessibilityLabel="编辑名字和头像">
+          <Avatar childId={child.id} name={child.name} color={child.avatar_color} size={40} />
+          <View style={{ flexShrink: 1 }}>
+            <Text numberOfLines={1} style={styles.childName}>{child.name}</Text>
+            <Text numberOfLines={1} style={styles.childPoints}>
               {POINTS_MARK} {child.current_points} 可用 · 累计 {child.total_points}
             </Text>
           </View>
@@ -367,35 +392,32 @@ export default function ChildDetailScreen() {
         </TouchableOpacity>
       </View>
 
-      {/* 编辑名字/头像色 */}
-      <Modal visible={editModal} transparent animationType="fade" onRequestClose={() => setEditModal(false)}>
+      {/* 编辑名字和头像 */}
+      <Modal visible={editModal} transparent animationType="fade"
+        onRequestClose={() => { if (!editLoading && !picking) setEditModal(false); }}>
         <View style={styles.modalOverlay}>
-          <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>编辑宝贝信息</Text>
-            <TextInput
-              style={styles.modalInput}
-              value={editName}
-              onChangeText={setEditName}
-              placeholder="名字"
-              placeholderTextColor={COLORS.textMuted}
-            />
-            <Text style={styles.modalLabel}>头像颜色</Text>
-            <View style={styles.colorRow}>
-              {AVATAR_COLORS.map((c) => (
-                <TouchableOpacity
-                  key={c}
-                  style={[styles.colorDot, { backgroundColor: c }, editColor === c && styles.colorDotActive]}
-                  onPress={() => setEditColor(c)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`选择颜色 ${c}`}
-                />
-              ))}
-            </View>
+          <View style={[styles.modalCard, styles.editCard]}>
+            <Text style={styles.modalTitle}>名字和头像</Text>
+            <ScrollView keyboardShouldPersistTaps="handled" style={{ flexShrink: 1 }}>
+              <TextInput
+                style={styles.modalInput}
+                value={editName}
+                onChangeText={setEditName}
+                placeholder="名字"
+                accessibilityLabel="名字"
+                editable={!editLoading}
+                maxLength={10}
+                placeholderTextColor={COLORS.textMuted}
+              />
+              <AvatarPicker name={editName} color={editColor} onColor={setEditColor}
+                value={draft === undefined ? savedAvatar : draft} onChange={setDraft}
+                onPicking={setPicking} busy={picking || editLoading} />
+            </ScrollView>
             <View style={styles.modalBtns}>
-              <TouchableOpacity style={styles.modalCancel} onPress={() => setEditModal(false)}>
+              <TouchableOpacity style={styles.modalCancel} disabled={editLoading || picking} onPress={() => setEditModal(false)}>
                 <Text style={styles.modalCancelText}>取消</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={styles.modalConfirm} onPress={handleSaveEdit} disabled={editLoading}>
+              <TouchableOpacity style={styles.modalConfirm} onPress={handleSaveEdit} disabled={editLoading || picking}>
                 <Text style={styles.modalConfirmText}>{editLoading ? '保存中…' : '保存'}</Text>
               </TouchableOpacity>
             </View>
@@ -753,9 +775,9 @@ const styles = StyleSheet.create({
   topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: SPACING.md, backgroundColor: COLORS.white, borderBottomWidth: 1, borderBottomColor: COLORS.border },
   backBtnRow: { flexDirection: 'row', alignItems: 'center', gap: 2, padding: 4 },
   backBtn: { color: COLORS.primary, fontSize: FONTS.regular },
-  childInfo: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm },
+  childInfo: { flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: SPACING.sm },
   childName: { fontSize: FONTS.regular, fontWeight: '700', color: COLORS.textPrimary },
-  childPoints: { fontSize: 12, color: COLORS.accent },
+  childPoints: { fontSize: 12, color: COLORS.primaryDark },
   deleteBtn: { color: COLORS.danger, fontSize: FONTS.small },
   tabs: { flexDirection: 'row', backgroundColor: COLORS.white, borderBottomWidth: 1, borderBottomColor: COLORS.border },
   tab: { flex: 1, paddingVertical: SPACING.sm, alignItems: 'center' },
@@ -853,10 +875,7 @@ const styles = StyleSheet.create({
     paddingBottom: SPACING.xxl,
   },
   modalDesc: { fontSize: FONTS.small, color: COLORS.textSecondary, lineHeight: 22, marginBottom: SPACING.sm },
-  modalLabel: { fontSize: FONTS.small, fontWeight: '700', color: COLORS.textSecondary, marginBottom: SPACING.xs },
-  colorRow: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.sm, marginBottom: SPACING.sm },
-  colorDot: { width: 34, height: 34, borderRadius: 17 },
-  colorDotActive: { borderWidth: 3, borderColor: COLORS.nightSky },
+  editCard: { maxHeight: '94%', width: '100%', maxWidth: 520, alignSelf: 'center', padding: SPACING.md, paddingBottom: SPACING.lg },
   modalCancel: {
     flex: 1,
     alignItems: 'center',

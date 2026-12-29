@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chooseMandarin, delivery } from '../src/utils/narration';
-import { INTRO_SCRIPTS } from '../src/constants/introScripts';
+import { INTRO_EDITION, INTRO_SCRIPTS } from '../src/constants/introScripts';
 
 test('普通话优先，粤语或其他语言不能抢占普通话声线', () => {
   const voice = (language: string, name: string, quality = 'Default') =>
@@ -30,12 +30,14 @@ test('38 段故事各自有录音，每段有四个依次递增的字幕切换�
   const loader = createRequire(import.meta.url);
   loader.extensions['.mp3'] = (module, path) => { module.exports = path; };
   try {
-    const { recordings } = loader('../src/constants/recordings') as typeof import('../src/constants/recordings');
+    const { recordings, RECORDING_EDITION } = loader('../src/constants/recordings') as typeof import('../src/constants/recordings');
+    assert.equal(RECORDING_EDITION, INTRO_EDITION, "录音和字幕版本不符会退回系统朗读");
     assert.deepEqual(Object.keys(recordings), Object.keys(INTRO_SCRIPTS));
     for (const [id, story] of Object.entries(INTRO_SCRIPTS)) {
       const recording = recordings[Number(id)];
       assert.ok(recording);
       assert.ok(String(recording.source).endsWith('/' + id + '.mp3'));
+      if (recording.captions) assert.equal(recording.captions.length, story.length);
       assert.equal(recording.cues.length, story.length - 1);
       recording.cues.forEach((time, i) => assert.ok(time > (recording.cues[i - 1] ?? 0)));
     }

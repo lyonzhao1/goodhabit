@@ -21,6 +21,8 @@
       "bundleIdentifier": "com.goodhabit.app"
     },
     "android": {
+      "versionCode": 2,
+      "allowBackup": false,
       "adaptiveIcon": {
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
@@ -35,11 +37,23 @@
     "plugins": [
       "expo-router",
       "expo-secure-store",
-      ["expo-audio", {
-        "microphonePermission": false,
-        "recordAudioAndroid": false,
-        "enableBackgroundPlayback": false
-      }]
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": false,
+          "microphonePermission": false,
+          "photosPermission": "选一张照片做孩子的头像，仅保存在这台设备上。"
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "enableBackgroundPlayback": false
+        }
+      ],
+      "expo-font"
     ],
     "experiments": {
       "typedRoutes": true

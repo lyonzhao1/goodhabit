@@ -1,4 +1,5 @@
 import React from 'react';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Tabs } from 'expo-router';
 import {
   View,
@@ -25,7 +26,7 @@ import RestReminder from '../../src/components/child/RestReminder';
 const EXIT_HOLD_MS = 1500;
 
 /**
- * 退出儿童模式 = 长按 0.7 秒，按钮内部有进度填充反馈。
+ * 退出儿童模式 = 长按 1.5 秒，按钮内部有进度填充反馈。
  * 取代原来的「点小按钮 → 弹确认框 → 再点确认」两步操作：
  * 一个手势完成，且天然防孩子误触（拍一下进度条就退回去了）。
  */
@@ -85,7 +86,7 @@ function TabIcon({
 }
 
 export default function ChildLayout() {
-  const { selectedChild } = useModeStore();
+  const { bottom } = useSafeAreaInsets();
 
   return (
     <>
@@ -93,14 +94,14 @@ export default function ChildLayout() {
       <RestReminder />
       <Tabs
         screenOptions={{
-          tabBarActiveTintColor: COLORS.primaryLight,
-          tabBarInactiveTintColor: 'rgba(134,228,204,0.55)',
+          tabBarActiveTintColor: '#FFE077',
+          tabBarInactiveTintColor: '#ACD8D1',
           tabBarStyle: {
             backgroundColor: 'rgba(16,57,74,0.95)',
             borderTopColor: 'rgba(134,228,204,0.2)',
             borderTopWidth: 1,
-            height: 64,
-            paddingBottom: 8,
+            height: 56 + Math.max(8, bottom),
+            paddingBottom: Math.max(8, bottom),
           },
           tabBarLabelStyle: { fontSize: 13, fontWeight: '600' },
           headerShown: true,
@@ -113,7 +114,7 @@ export default function ChildLayout() {
         <Tabs.Screen
           name="index"
           options={{
-            title: selectedChild ? `${selectedChild.name}的任务` : '今日任务',
+            title: '摘星星',
             tabBarLabel: '摘星星',
             tabBarIcon: ({ focused, color }) => (
               <TabIcon active="tabStar" inactive="tabStarOutline" focused={focused} color={color} />
@@ -157,7 +158,7 @@ const styles = StyleSheet.create({
     gap: 4,
     marginRight: 16,
     paddingHorizontal: 12,
-    paddingVertical: 6,
+    minHeight: 44,
     borderRadius: 999,
     backgroundColor: 'rgba(134,228,204,0.18)',
     borderWidth: 1,

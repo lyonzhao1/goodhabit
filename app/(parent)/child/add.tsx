@@ -7,14 +7,16 @@ import {
   ScrollView,
   TouchableOpacity,
 } from 'react-native';
-import { router } from 'expo-router';
+import { router, useIsFocused } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuthStore } from '../../../src/store/authStore';
 import { useChildStore } from '../../../src/store/childStore';
 import { addChild } from '../../../src/services/childService';
 import { addTask } from '../../../src/services/taskService';
-import { Avatar } from '../../../src/components/common/Avatar';
+import { saveAvatar } from '../../../src/components/common/Avatar';
+import { AvatarPicker } from '../../../src/components/common/AvatarPicker';
+import type { AvatarChoice } from '../../../src/store/avatarStore';
 import { Button } from '../../../src/components/common/Button';
 import { APP_ICONS } from '../../../src/constants/icons';
 import { notify, notifyError } from '../../../src/utils/dialog';
@@ -22,10 +24,17 @@ import { COLORS, FONTS, SPACING, RADIUS, AVATAR_COLORS } from '../../../src/cons
 import { DEFAULT_TASKS } from '../../../src/constants/defaults';
 
 export default function AddChildScreen() {
+  // 此页属于常驻的标签栏。离开时销毁表单，避免另一个孩子看到上次的姓名或照片。
+  return useIsFocused() ? <AddChildForm /> : null;
+}
+
+function AddChildForm() {
   const { user } = useAuthStore();
   const { addChild: addChildToStore } = useChildStore();
   const [name, setName] = useState('');
   const [selectedColor, setSelectedColor] = useState(AVATAR_COLORS[0]);
+  const [avatar, setAvatar] = useState<AvatarChoice>(null);
+  const [picking, setPicking] = useState(false);
   const [loading, setLoading] = useState(false);
   const [addDefaultTasks, setAddDefaultTasks] = useState(true);
 
@@ -39,6 +48,13 @@ export default function AddChildScreen() {
     try {
       const child = await addChild(user.id, name.trim(), selectedColor);
       addChildToStore(child);
+      if (avatar !== null) {
+        try {
+          await saveAvatar(child.id, avatar);
+        } catch {
+          notify('孩子已添加，头像未保存', '请检查设备剩余空间，再点孩子的头像重试。');
+        }
+      }
 
       // 添加默认任务
       if (addDefaultTasks) {
@@ -57,7 +73,7 @@ export default function AddChildScreen() {
 
   return (
     <SafeAreaView style={styles.safe}>
-      <ScrollView contentContainerStyle={styles.container}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.container}>
         <View style={styles.header}>
           <TouchableOpacity
             onPress={() => router.back()}
@@ -73,12 +89,6 @@ export default function AddChildScreen() {
           <View style={{ width: 64 }} />
         </View>
 
-        {/* 预览头像 */}
-        <View style={styles.previewSection}>
-          <Avatar name={name || '?'} color={selectedColor} size={90} />
-          <Text style={styles.previewName}>{name || '小朋友的名字'}</Text>
-        </View>
-
         {/* 名字输入 */}
         <View style={styles.field}>
           <Text style={styles.label}>名字</Text>
@@ -92,22 +102,9 @@ export default function AddChildScreen() {
           />
         </View>
 
-        {/* 选择头像颜色 */}
-        <View style={styles.field}>
-          <Text style={styles.label}>选择喜欢的颜色</Text>
-          <View style={styles.colorGrid}>
-            {AVATAR_COLORS.map((color) => (
-              <TouchableOpacity
-                key={color}
-                style={[
-                  styles.colorOption,
-                  { backgroundColor: color },
-                  selectedColor === color && styles.colorSelected,
-                ]}
-                onPress={() => setSelectedColor(color)}
-              />
-            ))}
-          </View>
+        <View style={styles.avatarCard}>
+          <AvatarPicker name={name} color={selectedColor} onColor={setSelectedColor}
+            value={avatar} onChange={setAvatar} onPicking={setPicking} busy={picking || loading} />
         </View>
 
         {/* 默认任务选项 */}
@@ -129,7 +126,8 @@ export default function AddChildScreen() {
         </TouchableOpacity>
 
         <Button
-          title="确认添加 🎉"
+          title="确认添加"
+          disabled={picking}
           onPress={handleAdd}
           loading={loading}
           size="lg"
@@ -142,7 +140,7 @@ export default function AddChildScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: COLORS.background },
-  container: { padding: SPACING.md },
+  container: { padding: SPACING.md, width: '100%', maxWidth: 520, alignSelf: 'center' },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -152,9 +150,8 @@ const styles = StyleSheet.create({
   backBtnRow: { flexDirection: 'row', alignItems: 'center', gap: 2, padding: 4 },
   backBtn: { color: COLORS.primary, fontSize: FONTS.regular },
   title: { fontSize: FONTS.title, fontWeight: '700', color: COLORS.textPrimary },
-  previewSection: { alignItems: 'center', marginBottom: SPACING.xl },
-  previewName: { fontSize: FONTS.large, fontWeight: '600', color: COLORS.textPrimary, marginTop: SPACING.sm },
-  field: { marginBottom: SPACING.lg },
+  avatarCard: { backgroundColor: COLORS.white, borderRadius: RADIUS.xl, padding: SPACING.md, marginBottom: SPACING.md },
+  field: { marginBottom: SPACING.md },
   label: { fontSize: FONTS.small, fontWeight: '600', color: COLORS.textSecondary, marginBottom: SPACING.xs },
   input: {
     borderWidth: 2,
@@ -165,17 +162,6 @@ const styles = StyleSheet.create({
     fontSize: FONTS.regular,
     color: COLORS.textPrimary,
     backgroundColor: COLORS.white,
-  },
-  colorGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACING.sm },
-  colorOption: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-  },
-  colorSelected: {
-    borderWidth: 3,
-    borderColor: COLORS.textPrimary,
-    transform: [{ scale: 1.1 }],
   },
   optionCard: {
     flexDirection: 'row',

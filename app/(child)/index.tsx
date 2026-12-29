@@ -1,3 +1,4 @@
+import { Avatar } from '../../src/components/common/Avatar';
 import Sticker from '../../src/components/common/Sticker';
 import React, { useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import {
@@ -109,6 +110,7 @@ function TaskCard({ task, index, done, iconBg, onComplete, measureRef }: TaskCar
       <TouchableOpacity
         onPress={handlePress}
         disabled={done}
+        accessibilityState={{ disabled: done }}
         activeOpacity={0.8}
         accessibilityRole="button"
         accessibilityLabel={done ? `${task.name} 已完成` : `完成 ${task.name}，获得 ${task.points} 颗星星`}
@@ -118,13 +120,9 @@ function TaskCard({ task, index, done, iconBg, onComplete, measureRef }: TaskCar
           collapsable={false}
           style={[styles.taskCard, done ? styles.taskCardDone : null]}
         >
-          {/* 圆形彩色图标（类别色芯片） */}
-          <View style={[styles.taskIconWrap, { backgroundColor: done ? 'rgba(110,231,183,0.3)' : hexToRgba(tint, 0.22) }]}>
-            {done ? (
-              <Ionicons name={APP_ICONS.check} size={26} color={COLORS.success} />
-            ) : (
-              <VisualIcon spec={visual} size={40} color={tint} />
-            )}
+          {/* 打卡后保留原图，让还不识字的孩子也能认出做过的事。 */}
+          <View style={[styles.taskIconWrap, { backgroundColor: hexToRgba(tint, 0.18) }]}>
+            <VisualIcon spec={visual} size={42} color={tint} />
           </View>
           <View style={styles.taskContent}>
             <Text style={[styles.taskName, done ? styles.taskNameDone : null]}>{task.name}</Text>
@@ -132,11 +130,13 @@ function TaskCard({ task, index, done, iconBg, onComplete, measureRef }: TaskCar
               +{task.points} {POINTS_MARK}
             </Text>
           </View>
-          {!done && <View style={styles.checkRing} />}
-          {done && (
+          {done ? (
             <View style={styles.doneBadge}>
+              <Ionicons name={APP_ICONS.check} size={26} color={COLORS.primary} />
               <Text style={styles.doneBadgeText}>已完成</Text>
             </View>
+          ) : (
+            <View style={styles.checkRing} />
           )}
         </View>
       </TouchableOpacity>
@@ -396,60 +396,70 @@ export default function ChildTaskScreen() {
           />
         }
       >
-        {/* 积分展示卡片 - 粉紫渐变 */}
+        <View style={styles.dateRowWrap}>
+          <View style={styles.dateRow}>
+            <Ionicons name={APP_ICONS.calendar} size={16} color="#B4E4DA" />
+            <Text style={styles.dateText}>{dateDisplay}</Text>
+          </View>
+          {streak > 0 && (
+            <View style={styles.streakChip}>
+              <MaterialCommunityIcons name="fire" size={18} color="#FFB347" />
+              <Text style={styles.streakText}>连续 {streak} 天</Text>
+            </View>
+          )}
+        </View>
+
         <LinearGradient
           colors={SCORE_GRADIENT.colors as [string, string, string]}
           start={SCORE_GRADIENT.start}
           end={SCORE_GRADIENT.end}
           style={styles.pointsCard}
         >
-          <View style={styles.dateRowWrap}>
-            <View style={styles.dateRow}>
-              <Ionicons name={APP_ICONS.calendar} size={13} color="rgba(255,255,255,0.9)" />
-              <Text style={styles.dateText}>{dateDisplay}</Text>
+          <View style={styles.scoreRow}>
+            <View style={styles.avatarRing}>
+              <Avatar childId={selectedChild.id} name={selectedChild.name} color={selectedChild.avatar_color} size={58} />
             </View>
-            {streak > 0 && (
-              <View style={styles.streakChip}>
-                <MaterialCommunityIcons name="fire" size={14} color="#FFB347" />
-                <Text style={styles.streakText}>连续 {streak} 天</Text>
+            <View style={styles.childInfo}>
+              <Text style={styles.childName} numberOfLines={1}>{selectedChild.name}</Text>
+              <Text style={styles.detailText}>累计 {childPoints.total} 颗</Text>
+            </View>
+            <View style={styles.balance}>
+              <View style={styles.starsRow} ref={pointsCardRef} collapsable={false}>
+                <Sticker id="star" size={childPoints.current >= 1000 ? 26 : 34} />
+                <AnimatedNumber
+                  value={childPoints.current}
+                  style={[styles.pointsValue, childPoints.current >= 1000 && { fontSize: FONTS.title }]}
+                  duration={700}
+                />
               </View>
-            )}
+              <Text style={styles.detailText}>可用星星</Text>
+            </View>
           </View>
-          <View style={styles.starsRow} ref={pointsCardRef} collapsable={false}>
-            <Sticker id="star" size={48} />
-            <AnimatedNumber value={childPoints.current} style={styles.pointsValue} duration={700} />
-          </View>
-          <Text style={styles.pointsLabel}>我的星星</Text>
-          <View style={styles.pointsDetail}>
-            <Text style={styles.detailText}>累计 {childPoints.total} 颗</Text>
-          </View>
-        </LinearGradient>
 
-        {/* 下一个收集物进度（海洋集齐后自动指向恐龙） */}
-        {nextCreature && (
-          <View style={styles.progressSection}>
-            <View style={styles.progressHeader}>
-              <View style={styles.nextAnimalInfo}>
-                <VisualIcon spec={getAnimalVisual(nextCreature)} size={52} />
-                <View>
-                  <Text style={styles.nextAnimalName}>下一位朋友</Text>
-                  <Text style={styles.nextAnimalLabel}>{nextCreature.name}</Text>
+          {/* 图鉴只看累计星星，兑换不会减少进度。 */}
+          {nextCreature && (
+            <View style={styles.progressSection}>
+              <View style={styles.progressCopy}>
+                <View style={styles.progressHeader}>
+                  <Text style={styles.progressHint}>
+                    再摘 {Math.max(0, nextCreature.unlockPoints - childPoints.total)} 颗星
+                  </Text>
+                  <Text style={styles.progressPct}>{progressToNext}%</Text>
                 </View>
+                <GlowProgress
+                  progress={progressToNext / 100}
+                  height={10}
+                  color="#FFBB43"
+                  trackColor="#C8E3DB"
+                />
+                <Text style={styles.nextAnimalLabel}>就能见到{nextCreature.name}啦！</Text>
               </View>
-              <Text style={styles.progressPct}>{progressToNext}%</Text>
+              <View style={styles.friendSpot}>
+                <VisualIcon spec={getAnimalVisual(nextCreature)} size={70} />
+              </View>
             </View>
-            <GlowProgress
-              progress={progressToNext / 100}
-              height={12}
-              color="#FFCC65"
-              trackColor="rgba(255,255,255,0.15)"
-            />
-            <Text style={styles.progressHint}>
-              还需 {Math.max(0, nextCreature.unlockPoints - childPoints.total)} 颗星就能见到{' '}
-              {nextCreature.name} 啦！
-            </Text>
-          </View>
-        )}
+          )}
+        </LinearGradient>
 
         {/* 终局：38 位朋友集齐后不再「无事可做」，给出新目标 */}
         {!nextCreature && (
@@ -486,7 +496,7 @@ export default function ChildTaskScreen() {
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>今天的小事</Text>
           <View style={styles.taskCounter}>
-            <Text style={styles.counterText}>{completedCount}/{tasks.length}</Text>
+            <Text style={styles.counterText}>完成 {completedCount} / {tasks.length}</Text>
           </View>
         </View>
 
@@ -560,50 +570,44 @@ export default function ChildTaskScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  scroll: { padding: SPACING.md },
+  scroll: { width: '100%', maxWidth: 680, alignSelf: 'center', paddingHorizontal: 16, paddingTop: 10 },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: SPACING.sm },
   noChild: { color: 'rgba(255,255,255,0.8)', fontSize: FONTS.regular },
 
-  // 积分卡片
-  pointsCard: {
-    borderRadius: RADIUS.xxl,
-    padding: SPACING.md,
-    alignItems: 'center',
-    marginBottom: SPACING.md,
-    shadowColor: '#13796F',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.16,
-    shadowRadius: 16,
-    elevation: 8,
-  },
   dateRowWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    alignSelf: 'stretch',
-    marginBottom: SPACING.sm,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    marginHorizontal: 6, marginBottom: 12, flexWrap: 'wrap',
   },
-  dateRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    paddingHorizontal: SPACING.sm,
-    paddingVertical: 4,
-    borderRadius: RADIUS.full,
+  dateRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  dateText: { fontSize: FONTS.tiny, color: '#C9EEE9', fontWeight: '600' },
+  streakChip: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  streakText: { fontSize: FONTS.tiny, color: '#FFE07C', fontWeight: '800' },
+  pointsCard: {
+    borderRadius: RADIUS.xl, padding: 8, marginBottom: 22,
+    borderWidth: 1, borderColor: '#41928D',
   },
-  streakChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: 'rgba(255,179,71,0.22)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,179,71,0.5)',
-    paddingHorizontal: SPACING.sm,
-    paddingVertical: 4,
-    borderRadius: RADIUS.full,
+  scoreRow: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 8, paddingBottom: 16 },
+  avatarRing: { backgroundColor: '#FFFAEE', padding: 3, borderRadius: RADIUS.full },
+  childInfo: { flex: 1, gap: 4 },
+  childName: { fontSize: 22, fontWeight: '800', color: COLORS.white },
+  detailText: { fontSize: FONTS.tiny, fontWeight: '600', color: '#DBF7EF' },
+  balance: { alignItems: 'center', maxWidth: '46%' },
+  starsRow: { gap: 4, flexDirection: 'row', alignItems: 'center' },
+  pointsValue: { flexShrink: 1, fontSize: 32, fontWeight: '900', color: '#FFDF76' },
+  progressSection: {
+    flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, paddingLeft: 16,
+    backgroundColor: '#E4F7EC', borderRadius: RADIUS.lg,
   },
-  streakText: { fontSize: FONTS.tiny, color: '#FFD93D', fontWeight: '800' },
+  progressCopy: { flex: 1 },
+  progressHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 2 },
+  progressHint: { fontSize: FONTS.regular, fontWeight: '800', color: '#164941' },
+  progressPct: { fontSize: FONTS.tiny, fontWeight: '800', color: COLORS.primary },
+  nextAnimalLabel: { fontSize: FONTS.small, fontWeight: '600', color: '#256056' },
+  friendSpot: {
+    backgroundColor: '#FFF9E7', padding: 2, borderRadius: RADIUS.full,
+    transform: [{ rotate: '5deg' }],
+  },
+
   // 终局卡片
   endgameCard: {
     alignItems: 'center',
@@ -633,44 +637,14 @@ const styles = StyleSheet.create({
   milestoneReached: { backgroundColor: 'rgba(255,215,0,0.2)' },
   milestoneText: { fontSize: 11, color: 'rgba(255,255,255,0.4)', fontWeight: '700' },
   milestoneTextReached: { color: '#FFD93D' },
-  dateText: { fontSize: FONTS.tiny, color: 'rgba(255,255,255,0.9)', fontWeight: '600' },
-  starsRow: { gap: 8, flexDirection: 'row', alignItems: 'center', marginBottom: 4 },
-  // 货币符号用文字星形 ★（可着色、全平台一致），不再用彩色 emoji ⭐
-  starIcon: { fontSize: 40, color: COLORS.accent, marginRight: SPACING.sm },
-  pointsValue: { fontSize: FONTS.display, fontWeight: '800', color: '#FFFFFF' },
-  pointsLabel: { fontSize: FONTS.regular, color: 'rgba(255,255,255,0.95)', fontWeight: '700' },
-  pointsDetail: { marginTop: SPACING.sm },
-  detailText: { fontSize: FONTS.small, color: 'rgba(255,255,255,0.8)' },
-
-  // 进度卡片（玻璃态）
-  progressSection: {
-    backgroundColor: 'rgba(255,255,255,0.1)',
-    borderRadius: RADIUS.xl,
-    padding: SPACING.md,
-    marginBottom: SPACING.md,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.2)',
-  },
-  progressHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: SPACING.sm },
-  nextAnimalInfo: { flexDirection: 'row', alignItems: 'center', gap: SPACING.sm },
-  nextAnimalEmoji: { fontSize: 36 },
-  nextAnimalName: { fontSize: FONTS.small, color: 'rgba(255,255,255,0.6)' },
-  nextAnimalLabel: { fontSize: FONTS.regular, fontWeight: '700', color: '#FFFFFF' },
-  progressPct: { fontSize: FONTS.large, fontWeight: '800', color: COLORS.accent },
-  progressHint: { marginTop: 6, fontSize: FONTS.small, color: 'rgba(255,255,255,0.7)', textAlign: 'center' },
-
   // 任务标题
-  sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: SPACING.md },
-  sectionTitle: { fontSize: FONTS.large, fontWeight: '700', color: '#FFFFFF' },
+  sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginHorizontal: 4, marginBottom: 12 },
+  sectionTitle: { fontSize: 22, fontWeight: '800', color: '#FFFFFF' },
   taskCounter: {
-    backgroundColor: 'rgba(134,228,204,0.3)',
-    paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.xs,
+    backgroundColor: 'rgba(134,228,204,0.16)', paddingHorizontal: 12, paddingVertical: 5,
     borderRadius: RADIUS.full,
-    borderWidth: 1,
-    borderColor: 'rgba(134,228,204,0.5)',
   },
-  counterText: { fontSize: FONTS.small, fontWeight: '700', color: '#83E6CB' },
+  counterText: { fontSize: FONTS.tiny, fontWeight: '700', color: '#B6F7E7' },
 
   // 全部完成
   allDoneCard: {
@@ -703,43 +677,24 @@ const styles = StyleSheet.create({
   emptyText: { fontSize: FONTS.regular, fontWeight: '600', color: '#FFFFFF' },
   emptyDesc: { fontSize: FONTS.small, color: 'rgba(255,255,255,0.6)', marginTop: 4 },
 
-  // 任务卡片（玻璃态）
-  checkRing: { width: 30, height: 30, borderRadius: 15, borderWidth: 3, borderColor: '#8DBEB1' },
+  checkRing: {
+    width: 32, height: 32, borderRadius: 16, marginRight: 4,
+    borderWidth: 3, borderColor: '#61A99B', backgroundColor: '#FFFFFF',
+  },
   taskCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FFFAEE',
-    borderRadius: RADIUS.xl,
-    padding: 12,
-    marginBottom: SPACING.sm,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.15)',
+    flexDirection: 'row', alignItems: 'center', gap: 12,
+    backgroundColor: '#FFFAEE', borderRadius: 23, padding: 12, marginBottom: 12,
+    borderBottomWidth: 3, borderBottomColor: '#EDDEC0',
   },
-  taskCardDone: {
-    backgroundColor: 'rgba(110,231,183,0.12)',
-    borderColor: 'rgba(110,231,183,0.3)',
-  },
+  taskCardDone: { backgroundColor: '#D6F2E5', borderBottomColor: '#ADDACC' },
   taskIconWrap: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: SPACING.md,
+    width: 54, height: 54, borderRadius: 18, alignItems: 'center', justifyContent: 'center',
   },
-  taskIcon: { fontSize: 28 },
   taskContent: { flex: 1 },
   taskName: { fontSize: FONTS.regular, fontWeight: '800', color: '#163F46' },
-  taskNameDone: { color: 'rgba(255,255,255,0.5)' },
+  taskNameDone: { color: '#286457' },
   taskPoints: { fontSize: FONTS.small, fontWeight: '700', color: '#A75414', marginTop: 2 },
-  taskPointsDone: { color: COLORS.success },
-  doneBadge: {
-    backgroundColor: 'rgba(110,231,183,0.25)',
-    paddingHorizontal: SPACING.sm,
-    paddingVertical: 4,
-    borderRadius: RADIUS.sm,
-    borderWidth: 1,
-    borderColor: 'rgba(110,231,183,0.4)',
-  },
-  doneBadgeText: { fontSize: FONTS.small, fontWeight: '700', color: '#6EE7B7' },
+  taskPointsDone: { color: '#2A7564' },
+  doneBadge: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  doneBadgeText: { fontSize: FONTS.tiny, fontWeight: '700', color: COLORS.primaryDark },
 });

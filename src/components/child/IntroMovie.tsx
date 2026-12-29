@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Animated as RNAnimated,
   Easing,
+  Image,
   Modal,
   Pressable,
   StyleSheet,
@@ -227,7 +228,9 @@ export function IntroMovie({ dossier, onClose }: Props) {
 
   const theme = THEME[dossier.theme];
   const script = getIntroScript(dossier.id);
-  const scenes = buildScenes(dossier, script);
+  // 两段即兴独白的提问在片尾出现，没播完时跟着原声显示对白。
+  const scenes = buildScenes(dossier, done ? script : recording?.captions ?? script);
+  const showScale = dossier.id === 110 && (done ? revealed : index === (recording ? 3 : 2));
   const answer = ANSWERS[dossier.id];
   const canReveal = done && answer && !revealed;
 
@@ -312,19 +315,22 @@ export function IntroMovie({ dossier, onClose }: Props) {
                 pointerEvents="none"
                 style={[styles.spotlightCore, { backgroundColor: hexToRgba(dossier.color, 0.16) }]}
               />
-              <LivingAnimal
+              {showScale ? (
+                <Image source={require('../../../assets/tooth-scale.png')} style={{ width: 256, height: 90 }}
+                  resizeMode="contain" accessibilityLabel="带牙根的牙和一根大香蕉一样长" />
+              ) : <LivingAnimal
                 friendId={dossier.id}
                 motion={dossier.motion}
                 size={index === 0 ? 128 : 92}
                 intensity={1.1}
                 glowColor={dossier.color}
-              />
+              />}
             </View>
 
             <Animated.View key={index} entering={FadeInUp.duration(320)} style={styles.captionBox}>
               <View style={[styles.eyebrowChip, { backgroundColor: hexToRgba(dossier.color, 0.18) }]}>
                 <View style={[styles.eyebrowDot, { backgroundColor: dossier.color }]} />
-                <Text style={styles.eyebrow}>{done && revealed ? dossier.name : scenes[index].eyebrow}</Text>
+                <Text style={styles.eyebrow}>{(done && revealed) || (!done && recording?.captions) ? dossier.name : scenes[index].eyebrow}</Text>
               </View>
               <Text
                 style={[
@@ -339,6 +345,7 @@ export function IntroMovie({ dossier, onClose }: Props) {
               >
                 {done && revealed ? answer : scenes[index].main}
               </Text>
+              {showScale && !done && recording && <Text style={styles.sub}>有的和一根大香蕉差不多长！</Text>}
               {scenes[index].sub ? <Text style={styles.sub}>{scenes[index].sub}</Text> : null}
             </Animated.View>
 
