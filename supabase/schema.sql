@@ -801,7 +801,7 @@ BEGIN
 
   -- 星愿池数据按需附带（首页不需要，少查两张表）
   IF p_include_shop THEN
-    v_result := v_result || json_build_object(
+    v_result := v_result::jsonb || jsonb_build_object(
       'rewards', COALESCE(
         (SELECT json_agg(r ORDER BY r.points_cost)
          FROM rewards r
@@ -1087,7 +1087,7 @@ BEGIN
   ) INTO v_result;
 
   IF p_include_shop THEN
-    v_result := v_result || json_build_object(
+    v_result := v_result::jsonb || jsonb_build_object(
       'rewards', COALESCE(
         (SELECT json_agg(r ORDER BY r.points_cost) FROM rewards r
          WHERE r.parent_id = auth.uid() AND r.is_active = true),

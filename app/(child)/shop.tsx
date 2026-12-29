@@ -48,10 +48,11 @@ const ICON_BG_COLORS = [
 export default function ChildShopScreen() {
   const { selectedChild } = useModeStore();
   const { user } = useAuthStore();
-  const { children, updateChild } = useChildStore();
+  const { updateChild } = useChildStore();
   const [rewards, setRewards] = useState<Reward[]>([]);
   const [history, setHistory] = useState<Redemption[]>([]);
-  const [currentPoints, setCurrentPoints] = useState(0);
+  const [balance, setCurrentPoints] = useState<number | null>(null);
+  const currentPoints = balance ?? 0;
   const [refreshing, setRefreshing] = useState(false);
   const [redeeming, setRedeeming] = useState<string | null>(null);
   // 加载失败且无数据：显示「网络不好+重试」，不误导成「没有心愿」
@@ -92,26 +93,41 @@ export default function ChildShopScreen() {
   async function loadData() {
     if (!selectedChild || !user) return;
     const seq = ++loadSeqRef.current;
-    // 缓存秒开 + 后台校验（单请求取齐礼物/历史/积分，原来要 3 个请求）
+    setRefreshing(true);
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const cached = await readDashboardCache(selectedChild.id, true);
     if (cached && seq === loadSeqRef.current) applyShop(cached);
     try {
-      const fresh = await fetchChildDashboard(selectedChild.id, true);
+      const fresh = await Promise.race([
+        fetchChildDashboard(selectedChild.id, true),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error('加载超时')), 15000);
+        }),
+      ]);
       if (seq !== loadSeqRef.current) return;
       applyShop(fresh);
     } catch (e: any) {
+      if (seq !== loadSeqRef.current) return;
       console.error('[ChildShop] loadData error:', e);
       setLoadFailed(true);
+    } finally {
+      clearTimeout(timer);
+      if (seq === loadSeqRef.current) setRefreshing(false);
     }
   }
 
   // 登录状态就绪后再加载（loadData 内部已有 user 守卫）
-  useEffect(() => { loadData(); }, [selectedChild, user?.id]);
+  useEffect(() => {
+    setCurrentPoints(null);
+    setRewards([]);
+    setHistory([]);
+    setLoadFailed(false);
+    void loadData();
+    return () => { loadSeqRef.current++; };
+  }, [selectedChild?.id, user?.id]);
 
   async function handleRefresh() {
-    setRefreshing(true);
-    await loadData();
-    setRefreshing(false);
+    if (!refreshing) await loadData();
   }
 
   async function handleRedeem(reward: Reward) {
@@ -167,6 +183,7 @@ export default function ChildShopScreen() {
 
     return (
       <TouchableOpacity
+        key={item.id}
         style={[styles.gridCard, { width: cardWidth }]}
         onPress={() => handleRedeem(item)}
         activeOpacity={0.8}
@@ -242,13 +259,13 @@ export default function ChildShopScreen() {
               {POINTS_MARK}
             </Animated.Text>
             <View>
-              <Text style={styles.pointsValue}>{currentPoints}</Text>
+              <Text style={styles.pointsValue}>{balance ?? '—'}</Text>
               <Text style={styles.pointsLabel}>我的星星</Text>
             </View>
           </View>
           <View style={styles.pointsBubble}>
             <Text style={styles.bubbleText}>
-              {rewards.length > 0
+              {balance === null ? (refreshing ? '正在找心愿…' : '心愿还没取到') : rewards.length > 0
                 ? `距离最近的礼物还差 ${Math.max(0, (rewards[0]?.points_cost ?? 999) - currentPoints)} 颗星`
                 : '暂无可兑换的礼物'}
             </Text>
@@ -258,24 +275,24 @@ export default function ChildShopScreen() {
         {/* 礼物标题 */}
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>星愿池</Text>
-          <Text style={styles.sectionCount}>{rewards.length} 个心愿</Text>
+          <Text style={styles.sectionCount}>{balance === null ? '—' : rewards.length + ' 个心愿'}</Text>
         </View>
 
         {/* 加载失败且无数据：说人话 + 重试入口 */}
-        {loadFailed && rewards.length === 0 && (
+        {loadFailed && (
           <View style={styles.emptyCard}>
             <Ionicons name={APP_ICONS.alert} size={40} color={COLORS.warning} />
-            <Text style={styles.emptyTitle}>网络有点慢，心愿没取到</Text>
-            <Text style={styles.emptyDesc}>检查一下网络，点下面再试一次</Text>
-            <TouchableOpacity style={styles.retryBtn} onPress={loadData} accessibilityRole="button">
+            <Text style={styles.emptyTitle}>{refreshing ? '正在重新加载…' : '心愿暂时没取到'}</Text>
+            <Text style={styles.emptyDesc}>{balance === null ? '请稍后再试一次' : '现在显示的是上次的记录'}</Text>
+            <TouchableOpacity style={styles.retryBtn} disabled={refreshing} onPress={handleRefresh} accessibilityRole="button">
               <Ionicons name={APP_ICONS.refresh} size={16} color="#FFFFFF" />
-              <Text style={styles.retryBtnText}>重试</Text>
+              <Text style={styles.retryBtnText}>{refreshing ? '重试中…' : '重试'}</Text>
             </TouchableOpacity>
           </View>
         )}
 
         {/* 礼物网格 */}
-        {rewards.length === 0 && !loadFailed ? (
+        {balance !== null && rewards.length === 0 && !loadFailed ? (
           <View style={styles.emptyCard}>
             <Ionicons name={APP_ICONS.tabWish} size={44} color={COLORS.primaryLight} />
             <Text style={styles.emptyTitle}>还没有心愿呢</Text>

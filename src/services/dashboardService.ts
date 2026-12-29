@@ -80,10 +80,7 @@ async function writeCache(
  * 退回旧的多请求路径拼装同样的数据。本地预览连线上库、以及 OTA 与迁移
  * 的执行顺序出现意外时，儿童端都不会白屏。迁移装好后此分支不再触发。
  */
-async function fetchLegacyDashboard(
-  childId: string,
-  includeShop: boolean
-): Promise<ChildDashboard> {
+async function fetchLegacyDashboard(childId: string): Promise<ChildDashboard> {
   const [child, tasks, completed] = await Promise.all([
     getChild(childId),
     getTasks(childId),
@@ -94,18 +91,10 @@ async function fetchLegacyDashboard(
     tasks,
     completed_today: completed,
   };
-  if (includeShop) {
-    const [rewards, redemptions] = await Promise.all([
-      getActiveRewardsForChild(child.parent_id),
-      getRedemptionHistory(childId),
-    ]);
-    dashboard.rewards = rewards;
-    dashboard.redemptions = redemptions;
-  }
   return dashboard;
 }
 
-/** 拉取最新面板数据（单请求），成功后写入缓存 */
+/** 拉取最新面板数据，成功后写入缓存 */
 export async function fetchChildDashboard(
   childId: string,
   includeShop = false
@@ -114,7 +103,7 @@ export async function fetchChildDashboard(
   const { data, error } = await supabase.rpc('child_dashboard', {
     p_child_id: childId,
     p_timezone: tz,
-    p_include_shop: includeShop,
+    p_include_shop: false,
   });
   let dashboard: ChildDashboard;
   if (error) {
@@ -123,9 +112,17 @@ export async function fetchChildDashboard(
       (error as { code?: string }).code === 'PGRST202' ||
       error.message?.includes('child_dashboard');
     if (!notDeployed) throw error;
-    dashboard = await fetchLegacyDashboard(childId, includeShop);
+    dashboard = await fetchLegacyDashboard(childId);
   } else {
     dashboard = data as ChildDashboard;
+  }
+  // 旧版数据库合并商店数据会报 42883，独立读取，沿用当前账号的访问权限。
+  if (includeShop) {
+    const [rewards, redemptions] = await Promise.all([
+      getActiveRewardsForChild(dashboard.child.parent_id),
+      getRedemptionHistory(childId),
+    ]);
+    dashboard = { ...dashboard, rewards, redemptions };
   }
   // 写缓存不阻塞返回
   void writeCache(childId, includeShop, dashboard);
