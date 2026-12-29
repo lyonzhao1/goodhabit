@@ -1,25 +1,33 @@
 # 好习惯 - Good Habit
 
-帮助小朋友养成好习惯的 App。家长设置任务，孩子完成任务赚取星星积分，用积分兑换奖励。
+帮助小朋友养成好习惯的 App。家长设置任务，孩子完成任务赚取星星积分，用积分兑换奖励，
+累计积分解锁「海洋篇 + 恐龙篇」动物图鉴。
 
 ## 核心功能
 
 - **双模式界面**：家长模式管理任务/奖励，儿童模式完成任务/兑换奖励
-- **任务打卡**：每个任务每天可完成一次，完成即可获得星星积分
-- **积分奖励**：孩子用积分兑换家长设置的奖励（礼物）
-- **海洋主题商店**：儿童模式下以海洋动物为主题的趣味商店
-- **PIN 码保护**：进入儿童模式无需密码；**退出儿童模式需要验证 PIN**，
-  防止孩子自行回到家长模式。验证通过后 5 分钟内不重复询问，
-  切后台超过 1 分钟或重启 App 会失效。PIN 由服务端校验
-  （bcrypt + 连续失败 5 次锁定 5 分钟），客户端不保存任何哈希。
+- **模式切换**：家长首页每张孩子卡片有醒目的「交给 TA 去摘星星」大按钮，一键进入儿童模式；
+  退出儿童模式 = **长按右上角按钮 0.7 秒**（带进度填充反馈），一个手势完成且防孩子误触，
+  不再需要 PIN 码（家长本身已登录，PIN 属于多余摩擦，已移除）
+- **任务打卡**：每个任务每天可完成一次，完成即可获得星星积分；
+  打卡为**乐观更新**——点击瞬间卡片完成、星星起飞，服务端确认与动画并行，失败自动回滚
+- **积分奖励**：孩子用积分兑换家长设置的礼物，**兑换即时生效**（家长陪同完成，无需二次审批）
+- **双积分体系**：累计星星 `total_points` 驱动图鉴解锁（永不减少）；
+  可用星星 `current_points` 用于兑换。行为扣分只扣可用星星，保护图鉴进度
+- **探险图鉴**：海洋篇 20 位 + 恐龙篇 18 位朋友，共用一条解锁阶梯（0~5550）；
+  每只动物有专属配色氛围、会动的形象、科普图鉴和 10 秒中文语音故事短片
+- **中班任务模板**：按能力分组（生活自理/学习启蒙/运动健康/家务/情绪社交）一键添加，
+  已有任务自动跳过；另有行为扣分模板供家长使用
 
 ## 技术栈
 
 - **前端**：React Native + Expo (expo-router)
 - **状态管理**：Zustand
 - **后端**：Supabase（认证 + 数据库 + RLS 行级安全 + RPC）
-- **图标**：@expo/vector-icons（Ionicons）
-- **动画**：React Native Animated + Reanimated
+- **图标**：@expo/vector-icons（Ionicons + MaterialCommunityIcons）
+- **动画**：React Native Reanimated（UI 线程程序化动画，零媒体资源）
+- **语音**：expo-speech（系统中文 TTS，原生模块，新增需重新构建安装包）
+- **测试**：tsx + node:test（核心逻辑不变量测试，`npm test`）
 
 ## 快速开始
 
@@ -63,88 +71,107 @@ node scripts/apply-migrations.mjs --verify    # 只做只读体检，不执行�
 |---|---|
 | `001_phase1_security_fixes.sql` | `complete_task` 防刷分（分值改由服务端读取）+ 时区日界线修复 |
 | `002_reserve_redemption.sql` | 兑换改为「申请即预占积分与库存」，新增 `cancel_redemption` |
-| `003_task_reward_icon.sql` | `tasks.icon` / `rewards.icon` / `rewards.auto_confirm`（免确认） |
-| `004_server_side_pin.sql` | PIN 校验下沉服务端（bcrypt + 服务端限流），收回 `pin_code` 读取权限 |
-| `005_security_hardening.sql` | RPC 鉴权硬化：清理旧版 `complete_task`、修掉 `!= auth.uid()` 在未登录时的 NULL 绕过、收回 PUBLIC/anon 执行权限 |
+| `003_task_reward_icon.sql` | `tasks.icon` / `rewards.icon` / `rewards.auto_confirm`（历史字段） |
+| `004_server_side_pin.sql` | PIN 校验下沉服务端（bcrypt + 限流）。**PIN 功能后来已整体移除**，此迁移保留兼容历史 |
+| `005_security_hardening.sql` | RPC 鉴权硬化：清理旧版函数、修 NULL 绕过、收回 PUBLIC/anon 执行权限 |
+| `006_instant_redemption.sql` | 兑换即时生效：`request_redemption` 直接落成 confirmed，历史 pending 收口 |
+| `007_child_dashboard.sql` | 儿童端单请求数据面板：首页/星愿池各 3 个请求合并为 1 个 |
 
-> 注意 1：执行 `004` 之后客户端不能再 `select('*') FROM profiles`（`pin_code` 已不可读），
-> 只能通过 `set_pin` / `verify_pin` / `pin_status` 三个 RPC 访问。
->
-> 注意 2：`SECURITY DEFINER` 函数默认对 `PUBLIC` 开放，所以每个 RPC 都要显式
-> `REVOKE ... FROM PUBLIC` 再 `GRANT ... TO authenticated`。`005` 负责统一收口，
+> 注意 1：`SECURITY DEFINER` 函数默认对 `PUBLIC` 开放，所以每个 RPC 都要显式
+> `REVOKE ... FROM PUBLIC` 再 `GRANT ... TO authenticated`。
 > 新增 RPC 时请照做，并且**鉴权条件要写进 `WHERE`，不要写成 `IF x != auth.uid()`**——
 > 未登录时 `auth.uid()` 为 NULL，`x != NULL` 的结果是 NULL，`IF` 分支不会执行，校验会被静默绕过。
+>
+> 注意 2：`profiles.pin_code` 的读取权限已收回（迁移 004），客户端不能 `select('*') FROM profiles`。
 
 ### 4. 启动项目
 
 ```bash
-npx expo start
+npm run typecheck   # 类型检查
+npm test            # 核心逻辑不变量测试
+npx expo start      # 开发预览（i=iOS模拟器 a=Android模拟器 w=浏览器）
 ```
 
-- 按 `i` 启动 iOS 模拟器
-- 按 `a` 启动 Android 模拟器
-- 按 `w` 在浏览器中预览
-- 用 Expo Go App 扫码在真机上预览
+### 5. 发布到手机（Android OTA 热更新）
+
+```bash
+npm run deploy -- "本次改了什么"
+```
+
+脚本自动执行：类型检查 → 线上端点联通检查 → 数据库体检/补迁移 → 发布 OTA。
+手机上打开 App 两次即生效，无需重装。
+**注意**：新增原生模块（如 expo-speech）必须重新构建 APK，OTA 无法新增原生能力。
 
 ## 项目结构
 
 ```
 ├── app/                    # 页面路由（expo-router）
 │   ├── (auth)/             # 登录、注册
-│   ├── (parent)/           # 家长模式：首页、任务管理、奖励商店、设置
-│   └── (child)/            # 儿童模式：任务打卡、海洋商店
+│   ├── (parent)/           # 家长模式：宝贝列表、任务、礼物、设置
+│   └── (child)/            # 儿童模式：摘星星、探险图鉴、星愿池
 ├── src/
-│   ├── components/         # 组件
-│   │   ├── common/         # 通用组件（按钮、卡片、头像、图标、图标选择器）
-│   │   ├── parent/         # 家长组件（PIN 弹窗）
-│   │   └── child/          # 儿童组件（解锁弹窗）
-│   ├── constants/          # 主题、图标注册表、默认值、海洋动物数据
-│   ├── services/           # Supabase 服务层（认证、任务、积分、奖励）
-│   ├── store/              # Zustand 状态（认证、儿童、模式、待确认数量）
-│   └── utils/              # 工具（跨端对话框）
+│   ├── components/         # 组件（通用 / 家长 / 儿童 + 程序化动画）
+│   ├── constants/          # 主题、图标体系、收集物数据、任务模板、解说稿
+│   ├── hooks/              # useDailyRefresh（跨天自动刷新）
+│   ├── services/           # Supabase 服务层 + 数据面板缓存
+│   ├── store/              # Zustand 状态（认证、儿童、模式）
+│   └── utils/              # 工具（跨端对话框、版本）
 ├── supabase/
 │   ├── schema.sql          # 数据库 Schema（含表、索引、RLS、RPC）
-│   └── migrations/         # 增量迁移脚本（已有项目按序执行）
-└── assets/                 # 图标和启动图
+│   └── migrations/         # 增量迁移脚本（幂等，按序执行）
+├── tests/                  # 核心逻辑不变量测试（node:test via tsx）
+└── scripts/                # 迁移 / 一键部署脚本
 ```
+
+## 性能设计（后端慢的对策）
+
+实测单次 REST 往返约 0.8~1.5 秒（服务器在海外），对策有三层：
+
+1. **请求合并**：`child_dashboard` RPC 一次返回「孩子 + 任务 + 今日完成（+ 礼物 + 兑换历史）」，
+   儿童首页与星愿池各从 3 个请求降为 1 个
+2. **缓存秒开**（stale-while-revalidate）：进页面先渲染 AsyncStorage 里的上次数据（零网络等待），
+   后台拉最新覆盖；打卡/兑换成功后同步修补缓存。缓存带日期戳，跨天自动作废
+3. **乐观打卡**：点击瞬间标记完成并播放星星飞行动画，服务端确认与动画并行，
+   网络延迟被动画完全遮住；失败自动回滚卡片状态，积分永远以服务端为准
+
+另有 GitHub Actions 每 6 小时真实查询数据库保活（免费库防暂停），
+以及会话自愈（401 时自动刷新令牌重试，仍失败才引导重新登录）。
 
 ## 图标体系
 
-分三层，避免"所有表意都压在 emoji 上"：
+分四层，各取所长：
 
 | 用途 | 方案 | 原因 |
 |---|---|---|
-| 货币符号 | 文本字形 `★`（`POINTS_MARK`） | 可被 `color` 着色、各平台渲染一致，且与收集物「海星」的 ⭐ 明确区分 |
-| 功能图标（导航/操作/状态） | `@expo/vector-icons`（Ionicons） | 跟随主题色，选中态可靠，不会在新旧系统上变成方框 |
-| 童趣图形（任务/礼物/海洋动物） | 保留 emoji，无匹配时用矢量图标兜底 | 保留手绘温度；卡片同时展示名称与数值，字形降级也不影响理解 |
+| 货币符号 | 文本字形 `★`（`POINTS_MARK`） | 可着色、全平台一致，与收集物「海星」⭐ 明确区分 |
+| 功能图标（导航/操作/状态） | Ionicons | 跟随主题色，选中态可靠 |
+| 任务 / 礼物 | **MaterialCommunityIcons 矢量 + 类别色** | 全平台渲染一致、线条风格统一；同类任务同色 |
+| 收集物（动物/恐龙） | emoji + 徽章化设计（彩色圆盘/光晕） | 孩子熟悉的视觉语言，配合设计呈现 |
 
-图标名集中在 `src/constants/icons.ts`（`APP_ICONS` / `TASK_ICONS` / `REWARD_ICONS`），
-按「最长关键词优先」匹配名称，避免"整理书包"被更短的"整理"抢先匹配。
-家长也可以在创建/编辑任务、礼物时用 `IconPicker` 显式指定图标（存入 `tasks.icon` / `rewards.icon`）。
+任务/礼物图标解析优先级：**家长显式指定 > 关键词矢量匹配（最长关键词优先）> 矢量兜底**。
+存储格式：`tasks.icon` / `rewards.icon` 为文本列，`'mci:图标名'` 表示矢量，
+其他非空值按 emoji 处理（历史数据与家长手选 emoji 完全兼容）。
+图标名集中在 `src/constants/icons.ts`，全部经过字形表校验。
 
 ## 数据库设计
 
 | 表 | 说明 |
 |---|---|
-| profiles | 用户配置（PIN 的 bcrypt 哈希 + 服务端失败计数/锁定时间） |
-| children | 孩子信息（关联家长，含积分） |
+| profiles | 用户配置（PIN 历史字段，功能已移除） |
+| children | 孩子信息（关联家长，含累计/可用积分） |
 | tasks | 任务（关联孩子，含积分值与图标） |
 | task_completions | 任务完成记录（每任务每天一次） |
-| rewards | 奖励/礼物（含积分价格、库存、图标、免确认开关） |
-| reward_redemptions | 奖励兑换记录（待确认/已确认/已取消，含 `points_reserved` 预占标记） |
+| rewards | 奖励/礼物（含积分价格、库存、图标） |
+| reward_redemptions | 兑换记录（即时成交；历史 pending/cancelled 保留） |
 | point_adjustments | 积分手动调整记录 |
 
-所有涉及积分的写操作都通过 Supabase RPC 原子函数执行，确保数据一致性：
+所有涉及积分的写操作都通过 Supabase RPC 原子函数执行：
 
 | RPC | 作用 |
 |---|---|
 | `complete_task` | 打卡：分值由服务端读取，按客户端时区判重 |
 | `adjust_points` | 家长手动加减分（不允许扣成负数） |
-| `request_redemption` | **申请即预扣积分 + 预占库存**；`auto_confirm` 的礼物直接成交 |
-| `confirm_redemption` | 家长确认（仅状态流转，不重复扣分） |
-| `cancel_redemption` | 家长拒绝：**原子退还预扣的积分与库存** |
-| `set_pin` / `verify_pin` / `pin_status` | PIN 的设置、校验（含限流）与状态查询 |
-
-> 为什么"申请"就要扣分：早期版本只在插入一条 pending 记录、家长确认时才扣分，
-> 孩子可以同时提交多个超过余额的申请，失败被推给家长。现在申请即预占，
-> 家长点「同意」时不可能再出现"积分不足"。
+| `request_redemption` | 兑换即时成交：行锁防并发 + 校验积分/库存 + 扣分减库存写记录，同一事务 |
+| `child_dashboard` | 儿童端单请求数据面板（只读，归属校验写进 WHERE） |
+| `confirm_redemption` / `cancel_redemption` | 历史审批流函数，保留兼容（客户端已不再调用） |
+| `set_pin` / `verify_pin` / `pin_status` | PIN 历史函数，保留兼容（客户端已不再调用） |

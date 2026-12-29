@@ -13,11 +13,12 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import * as Speech from 'expo-speech';
 import Animated, { FadeIn, FadeInUp } from 'react-native-reanimated';
-import { COLORS, FONTS, RADIUS, SPACING } from '../../constants/theme';
+import { COLORS, FONTS, RADIUS, SPACING, hexToRgba } from '../../constants/theme';
 import { APP_ICONS } from '../../constants/icons';
 import { getIntroScript } from '../../constants/introScripts';
 import type { CreatureDossierData } from './CreatureDossier';
 import { LivingAnimal } from './animations/LivingAnimal';
+import { OceanBackdrop } from './animations/OceanBackdrop';
 
 /**
  * IntroMovie —— 10 秒图鉴短片（中文语音解说）
@@ -231,6 +232,14 @@ export function IntroMovie({ dossier, onClose }: Props) {
   return (
     <Modal visible transparent animationType="fade" onRequestClose={handleClose}>
       <LinearGradient colors={theme.gradient} style={styles.fill}>
+        {/* 氛围背景：海洋篇 = 气泡 + 水面光柱；恐龙篇 = 暖色浮尘（史前黄昏感） */}
+        <OceanBackdrop
+          bubbleCount={12}
+          showShafts={dossier.theme === 'ocean'}
+          bubbleColor={
+            dossier.theme === 'ocean' ? 'rgba(255,255,255,0.4)' : 'rgba(255,190,120,0.3)'
+          }
+        />
         <SafeAreaView style={styles.fill} edges={['top', 'bottom']}>
           {/* ===== 顶部：关闭 + 分段进度 ===== */}
           <View style={styles.topBar}>
@@ -276,21 +285,38 @@ export function IntroMovie({ dossier, onClose }: Props) {
           {/* ===== 舞台 ===== */}
           <Pressable style={styles.stage} onPress={togglePlay} accessibilityRole="button">
             <View style={styles.animateWrap}>
+              {/* 聚光灯：动物主题色的柔光圆盘，把视线集中到主角身上 */}
+              <View
+                pointerEvents="none"
+                style={[styles.spotlight, { backgroundColor: hexToRgba(dossier.color, 0.2) }]}
+              />
+              <View
+                pointerEvents="none"
+                style={[styles.spotlightCore, { backgroundColor: hexToRgba(dossier.color, 0.16) }]}
+              />
               <LivingAnimal
                 emoji={dossier.emoji}
                 motion={dossier.motion}
-                size={index === 0 ? 116 : 84}
+                size={index === 0 ? 128 : 92}
                 intensity={1.1}
                 glowColor={dossier.color}
               />
             </View>
 
             <Animated.View key={index} entering={FadeInUp.duration(320)} style={styles.captionBox}>
-              <Text style={styles.eyebrow}>{scenes[index].eyebrow}</Text>
+              <View style={[styles.eyebrowChip, { backgroundColor: hexToRgba(dossier.color, 0.18) }]}>
+                <View style={[styles.eyebrowDot, { backgroundColor: dossier.color }]} />
+                <Text style={styles.eyebrow}>{scenes[index].eyebrow}</Text>
+              </View>
               <Text
                 style={[
                   scenes[index].kind === 'name' ? styles.name : styles.body,
                   scenes[index].kind === 'fact' && styles.factBody,
+                  scenes[index].kind === 'name' && {
+                    textShadowColor: hexToRgba(dossier.color, 0.65),
+                    textShadowRadius: 18,
+                    textShadowOffset: { width: 0, height: 0 },
+                  },
                 ]}
               >
                 {scenes[index].main}
@@ -486,14 +512,35 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: SPACING.lg,
   },
-  animateWrap: { height: 200, alignItems: 'center', justifyContent: 'center' },
+  animateWrap: { height: 220, alignItems: 'center', justifyContent: 'center' },
+  spotlight: {
+    position: 'absolute',
+    width: 250,
+    height: 250,
+    borderRadius: 125,
+  },
+  spotlightCore: {
+    position: 'absolute',
+    width: 160,
+    height: 160,
+    borderRadius: 80,
+  },
   captionBox: { alignItems: 'center', marginTop: SPACING.sm, minHeight: 190 },
+  eyebrowChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: 5,
+    borderRadius: RADIUS.full,
+    marginBottom: SPACING.sm,
+  },
+  eyebrowDot: { width: 7, height: 7, borderRadius: 4 },
   eyebrow: {
     fontSize: 13,
     fontWeight: '800',
     letterSpacing: 1,
-    color: 'rgba(255,255,255,0.55)',
-    marginBottom: SPACING.sm,
+    color: 'rgba(255,255,255,0.8)',
   },
   name: {
     fontSize: 40,

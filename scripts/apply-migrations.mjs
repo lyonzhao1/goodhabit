@@ -35,6 +35,7 @@ const EXPECTED_RPCS = [
   'set_pin',
   'verify_pin',
   'pin_status',
+  'child_dashboard',
 ];
 
 // 迁移执行后应存在的列，用于体检
@@ -155,7 +156,8 @@ async function verify() {
      FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
      WHERE n.nspname = 'public'
        AND p.proname IN ('complete_task','adjust_points','request_redemption',
-                         'confirm_redemption','cancel_redemption','set_pin','verify_pin','pin_status')
+                         'confirm_redemption','cancel_redemption','set_pin','verify_pin','pin_status',
+                         'child_dashboard')
      ORDER BY p.proname;`
   );
   const rows = Array.isArray(privRows) ? privRows : [];

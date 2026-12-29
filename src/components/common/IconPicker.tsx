@@ -1,8 +1,8 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { COLORS, FONTS, RADIUS, SPACING } from '../../constants/theme';
-import { APP_ICONS } from '../../constants/icons';
+import { APP_ICONS, MCI_PREFIX, getVectorTint, type MCIName } from '../../constants/icons';
 
 interface IconPickerProps {
   choices: string[];
@@ -47,17 +47,26 @@ export default function IconPicker({
           <Text style={[styles.chipText, value === '' && styles.chipTextActive]}>自动</Text>
         </TouchableOpacity>
 
-        {choices.map((emoji) => (
-          <TouchableOpacity
-            key={emoji}
-            style={[styles.chip, styles.emojiChip, value === emoji && styles.chipActive]}
-            onPress={() => onChange(emoji)}
-            accessibilityRole="button"
-            accessibilityLabel={`选择图标 ${emoji}`}
-          >
-            <Text style={styles.emoji}>{emoji}</Text>
-          </TouchableOpacity>
-        ))}
+        {choices.map((choice) => {
+          // 'mci:xxx' → 矢量图标芯片（带类别色）；其他 → emoji
+          const isVector = choice.startsWith(MCI_PREFIX);
+          const mciName = isVector ? (choice.slice(MCI_PREFIX.length) as MCIName) : null;
+          return (
+            <TouchableOpacity
+              key={choice}
+              style={[styles.chip, styles.emojiChip, value === choice && styles.chipActive]}
+              onPress={() => onChange(choice)}
+              accessibilityRole="button"
+              accessibilityLabel={`选择图标 ${isVector ? mciName : choice}`}
+            >
+              {isVector && mciName ? (
+                <MaterialCommunityIcons name={mciName} size={21} color={getVectorTint(mciName)} />
+              ) : (
+                <Text style={styles.emoji}>{choice}</Text>
+              )}
+            </TouchableOpacity>
+          );
+        })}
       </ScrollView>
     </View>
   );

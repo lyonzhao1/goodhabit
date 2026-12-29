@@ -408,7 +408,7 @@ export default function ParentTasksScreen() {
                             key={t.name}
                             style={[styles.templateChip, alreadyAdded && styles.templateChipAdded]}
                           >
-                            <VisualIcon spec={{ emoji: t.icon }} size={16} />
+                            <VisualIcon spec={resolveTaskVisual(t.name, t.icon)} size={16} />
                             <Text style={styles.templateName}>{t.name}</Text>
                             <Text style={styles.templatePts}>+{t.points}</Text>
                             {alreadyAdded && (

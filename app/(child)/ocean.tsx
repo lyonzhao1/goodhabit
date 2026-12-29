@@ -9,11 +9,11 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { useModeStore } from '../../src/store/modeStore';
 import { useChildStore } from '../../src/store/childStore';
-import { getChild } from '../../src/services/childService';
+import { fetchChildDashboard } from '../../src/services/dashboardService';
 import { getAnimalFactSafe, type AnimalMotion } from '../../src/constants/oceanAnimalFacts';
 import {
   CHAPTERS,
@@ -22,7 +22,7 @@ import {
   getCollectionProgress,
   type ChapterKey,
 } from '../../src/constants/collectibles';
-import { COLORS, FONTS, RADIUS, SPACING } from '../../src/constants/theme';
+import { COLORS, FONTS, RADIUS, SPACING, hexToRgba } from '../../src/constants/theme';
 import { APP_ICONS, POINTS_MARK } from '../../src/constants/icons';
 import { AnimalDossier, buildOceanDossier } from '../../src/components/child/AnimalDossier';
 import { DinosaurDossier, buildDinoDossier } from '../../src/components/child/DinosaurDossier';
@@ -55,22 +55,26 @@ const CHAPTER_BG: Record<ChapterKey, { colors: [string, string, string]; accent:
 
 export default function OceanScreen() {
   const { selectedChild } = useModeStore();
-  const { updateChild } = useChildStore();
+  const { children, updateChild } = useChildStore();
   const { width } = useWindowDimensions();
   const [chapter, setChapter] = useState<ChapterKey>('ocean');
   const [selectedId, setSelectedId] = useState<number | null>(null);
   /** 正在播放 10 秒短片的收集物（关闭图鉴后仍要保留，故单独存） */
   const [intro, setIntro] = useState<{ chapter: ChapterKey; id: number } | null>(null);
-  const [totalPoints, setTotalPoints] = useState(0);
+  // 秒开：先用全局 store 里的积分渲染（首页/星愿池刚刷新过），再后台校验
+  const [totalPoints, setTotalPoints] = useState(
+    () => children.find((c) => c.id === selectedChild?.id)?.total_points ?? 0
+  );
 
   useEffect(() => {
     if (!selectedChild) return;
     let mounted = true;
-    getChild(selectedChild.id)
-      .then((c) => {
+    //  store 有新鲜数据时不必抢跑网络；这里只做一次轻量校验
+    fetchChildDashboard(selectedChild.id)
+      .then((d) => {
         if (!mounted) return;
-        setTotalPoints(c.total_points);
-        updateChild(selectedChild.id, c);
+        setTotalPoints(d.child.total_points);
+        updateChild(selectedChild.id, d.child);
       })
       .catch((e) => console.error('[Ocean] load child error:', e));
     return () => {
@@ -175,7 +179,10 @@ export default function OceanScreen() {
                 onPress={() => setChapter(otherChapter)}
                 style={({ pressed }) => [styles.chapterDoneRow, pressed && styles.pressed]}
               >
-                <Text style={styles.chapterDoneText}>🎉 这一章已经集齐啦！</Text>
+                <View style={styles.chapterDoneTitleRow}>
+                  <MaterialCommunityIcons name="party-popper" size={17} color="#FFD93D" />
+                  <Text style={styles.chapterDoneText}>这一章已经集齐啦！</Text>
+                </View>
                 <Text style={styles.chapterDoneLink}>
                   去{CHAPTERS[otherChapter].tabLabel}看看
                   {CHAPTERS[otherChapter].emoji}
@@ -242,19 +249,35 @@ export default function OceanScreen() {
                       styles.card,
                       { height: cardSize * 1.12 },
                       unlocked
-                        ? { backgroundColor: 'rgba(255,255,255,0.94)' }
+                        ? {
+                            backgroundColor: 'rgba(255,255,255,0.94)',
+                            borderColor: hexToRgba(creature.color, 0.55),
+                          }
                         : { backgroundColor: 'rgba(255,255,255,0.14)' },
                       pressed && styles.cardPressed,
                     ]}
                   >
                     {unlocked ? (
-                      <LivingAnimal
-                        emoji={creature.emoji}
-                        motion={motion}
-                        size={cardSize * 0.36}
-                        intensity={0.45}
-                        glowColor={creature.color}
-                      />
+                      /* 徽章化设计：emoji 坐在主题色圆盘上，像一枚收集徽章 */
+                      <View
+                        style={[
+                          styles.creatureDisc,
+                          {
+                            width: cardSize * 0.62,
+                            height: cardSize * 0.62,
+                            borderRadius: cardSize * 0.31,
+                            backgroundColor: hexToRgba(creature.color, 0.16),
+                          },
+                        ]}
+                      >
+                        <LivingAnimal
+                          emoji={creature.emoji}
+                          motion={motion}
+                          size={cardSize * 0.34}
+                          intensity={0.45}
+                          glowColor={creature.color}
+                        />
+                      </View>
                     ) : (
                       <View style={styles.lockedWrap}>
                         {/* 极淡轮廓：让孩子知道「这里有东西」但看不清是什么 */}
@@ -277,11 +300,11 @@ export default function OceanScreen() {
                     <View
                       style={[
                         styles.cardPoints,
-                        unlocked && { backgroundColor: 'rgba(126,200,227,0.2)' },
+                        unlocked && { backgroundColor: hexToRgba(creature.color, 0.16) },
                       ]}
                     >
                       <Text
-                        style={[styles.cardPointsText, unlocked && { color: COLORS.primaryDark }]}
+                        style={[styles.cardPointsText, unlocked && { color: COLORS.textPrimary }]}
                       >
                         {POINTS_MARK} {creature.unlockPoints}
                       </Text>
@@ -370,6 +393,7 @@ const styles = StyleSheet.create({
   nextEmoji: { fontSize: 22 },
   nextText: { fontSize: FONTS.tiny, color: 'rgba(255,255,255,0.85)', flex: 1 },
   chapterDoneRow: { marginTop: SPACING.sm, alignItems: 'center' },
+  chapterDoneTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   chapterDoneText: { fontSize: FONTS.small, color: '#FFD93D', fontWeight: '800' },
   chapterDoneLink: {
     fontSize: FONTS.tiny,
@@ -413,6 +437,7 @@ const styles = StyleSheet.create({
     gap: 3,
   },
   cardPressed: { transform: [{ scale: 0.95 }], opacity: 0.88 },
+  creatureDisc: { alignItems: 'center', justifyContent: 'center' },
   cardName: { fontSize: FONTS.tiny, fontWeight: '700', marginTop: 2 },
   cardNameOn: { color: COLORS.textPrimary },
   cardNameOff: { color: 'rgba(255,255,255,0.55)' },

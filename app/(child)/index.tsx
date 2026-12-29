@@ -20,10 +20,15 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useModeStore } from '../../src/store/modeStore';
 import { useChildStore } from '../../src/store/childStore';
-import { getTasks, getTodayCompletions, completeTask } from '../../src/services/taskService';
-import { getChild } from '../../src/services/childService';
+import { completeTask } from '../../src/services/taskService';
+import {
+  fetchChildDashboard,
+  readDashboardCache,
+  patchHomeCacheAfterComplete,
+  type ChildDashboard,
+} from '../../src/services/dashboardService';
 import { useDailyRefresh } from '../../src/hooks/useDailyRefresh';
-import { COLORS, FONTS, SPACING, RADIUS, CHILD_NIGHT_GRADIENT, SCORE_GRADIENT } from '../../src/constants/theme';
+import { COLORS, FONTS, SPACING, RADIUS, CHILD_NIGHT_GRADIENT, SCORE_GRADIENT, hexToRgba } from '../../src/constants/theme';
 import { APP_ICONS, POINTS_MARK, resolveTaskVisual } from '../../src/constants/icons';
 import { getAnimalVisual } from '../../src/constants/oceanAnimals';
 import {
@@ -80,6 +85,9 @@ interface TaskCardProps {
 function TaskCard({ task, index, done, iconBg, onComplete, measureRef }: TaskCardProps) {
   const scale = useSharedValue(1);
   const animatedStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  // 图标类别色优先（同类任务同色），无类别色时才用轮换色
+  const visual = resolveTaskVisual(task.name, task.icon);
+  const tint = visual.tint ?? iconBg;
 
   const handlePress = () => {
     if (done) return;
@@ -107,12 +115,12 @@ function TaskCard({ task, index, done, iconBg, onComplete, measureRef }: TaskCar
           collapsable={false}
           style={[styles.taskCard, done ? styles.taskCardDone : null]}
         >
-          {/* 圆形彩色图标 */}
-          <View style={[styles.taskIconWrap, { backgroundColor: done ? 'rgba(110,231,183,0.3)' : iconBg + '33' }]}>
+          {/* 圆形彩色图标（类别色芯片） */}
+          <View style={[styles.taskIconWrap, { backgroundColor: done ? 'rgba(110,231,183,0.3)' : hexToRgba(tint, 0.22) }]}>
             {done ? (
               <Ionicons name={APP_ICONS.check} size={26} color={COLORS.success} />
             ) : (
-              <VisualIcon spec={resolveTaskVisual(task.name, task.icon)} size={26} color={iconBg} />
+              <VisualIcon spec={visual} size={26} color={tint} />
             )}
           </View>
           <View style={styles.taskContent}>
@@ -148,29 +156,59 @@ export default function ChildTaskScreen() {
   const containerRef = useRef<View>(null);
   const pointsCardRef = useRef<View>(null);
   const taskCardRefs = useRef<Record<string, View | null>>({});
-  // 星星落地后再提交的积分 / 解锁数据（让「数字滚动」发生在「星星到达」之后）
-  const pendingRef = useRef<{ points: { total: number; current: number }; unlock: any } | null>(null);
+  // 权威积分镜像：多次打卡的服务端确认可能乱序返回，累加一律以它为基准
+  const pointsRef = useRef({ total: 0, current: 0 });
+  // 在途的乐观打卡（taskId → 分值）：后台校验返回时不能把它们的完成状态冲掉
+  const optimisticRef = useRef<Map<string, number>>(new Map());
+  // 等「星星落地」再执行的提交函数（让数字滚动发生在星星到达之后）
+  const pendingCommitsRef = useRef<(() => void)[]>([]);
   // 拉取序号：跨天刷新、回到前台刷新、下拉刷新可能重叠，只认最新一次结果
   const loadSeqRef = useRef(0);
+
+  /** 渲染一份面板数据；在途乐观打卡的状态与积分合并进来，避免被旧快照冲掉 */
+  function applyDashboard(d: ChildDashboard) {
+    if (!selectedChild) return;
+    const completed = new Set(d.completed_today);
+    let total = d.child.total_points;
+    let current = d.child.current_points;
+    optimisticRef.current.forEach((pts, id) => {
+      if (completed.has(id)) {
+        optimisticRef.current.delete(id); // 服务端已包含，不再需要本地补偿
+      } else {
+        completed.add(id);
+        total += pts;
+        current += pts;
+      }
+    });
+    setTasks(d.tasks.filter((t) => t.is_active));
+    setCompletedIds([...completed]);
+    pointsRef.current = { total, current };
+    setChildPoints(pointsRef.current);
+    updateChild(selectedChild.id, d.child);
+  }
 
   async function loadData() {
     if (!selectedChild) return;
     const seq = ++loadSeqRef.current;
+    // 1) 缓存秒开：先渲染上次本地数据，零网络等待
+    const cached = await readDashboardCache(selectedChild.id);
+    if (cached && seq === loadSeqRef.current) applyDashboard(cached);
+    // 2) 后台校验：单请求取齐全部数据（原来要 3 个请求）
     try {
-      const [tasksData, completedData, childData] = await Promise.all([
-        getTasks(selectedChild.id),
-        getTodayCompletions(selectedChild.id),
-        getChild(selectedChild.id),
-      ]);
-      // 已有更新的请求在途，丢弃本次过期响应，避免覆盖刚完成的乐观状态
+      const fresh = await fetchChildDashboard(selectedChild.id);
+      // 已有更新的请求在途，丢弃本次过期响应
       if (seq !== loadSeqRef.current) return;
-      setTasks(tasksData.filter((t) => t.is_active));
-      setCompletedIds(completedData);
-      setChildPoints({ total: childData.total_points, current: childData.current_points });
-      updateChild(selectedChild.id, childData);
+      applyDashboard(fresh);
     } catch (e: any) {
       console.error('[ChildTask] loadData error:', e);
     }
+  }
+
+  /** 立即执行所有等待中的提交（新一轮星星飞行点燃前 / 飞行结束时调用） */
+  function flushPendingCommits() {
+    const pending = pendingCommitsRef.current;
+    pendingCommitsRef.current = [];
+    pending.forEach((c) => void c());
   }
 
   useEffect(() => { loadData(); }, [selectedChild]);
@@ -185,35 +223,72 @@ export default function ChildTaskScreen() {
     setRefreshing(false);
   }
 
-  // 用 useCallback 包裹：引用稳定，配合 memo 卡片避免每次渲染重建
-  const handleCompleteTask = useCallback(async (task: Task) => {
+  // 用 useCallback 包裹：引用稳定，配合 memo 卡片避免每次渲染重建。
+  // 乐观更新：点击瞬间卡片就标记完成、星星立即起飞；服务端确认与动画并行，
+  // 网络往返（实测 0.8~1.5 秒）被星星飞行完全遮住。失败自动回滚，积分永远以服务端为准。
+  const handleCompleteTask = useCallback((task: Task) => {
     if (!selectedChild) return;
     if (completedIds.includes(task.id)) return;
+    const childId = selectedChild.id;
 
-    const prevTotal = childPoints.total;
+    setCompletedIds((prev) => [...prev, task.id]);
+    optimisticRef.current.set(task.id, task.points);
 
-    try {
-      await completeTask(task.id, selectedChild.id);
-      const newTotal = prevTotal + task.points;
-      const newCurrent = childPoints.current + task.points;
+    // 服务端确认立即发出，不等动画
+    const confirmation = completeTask(task.id, childId).then(
+      (r) => ({ ok: true as const, points: r.points }),
+      (e) => ({ ok: false as const, error: e })
+    );
 
-      // 卡片立即标记完成（手感即时），全局 store 同步更新保证数据一致
-      setCompletedIds((prev) => [...prev, task.id]);
-      updateChild(selectedChild.id, { total_points: newTotal, current_points: newCurrent });
+    // 星星落地后执行：提交积分 / 触发解锁，或失败回滚
+    const commit = async () => {
+      const res = await confirmation;
+      optimisticRef.current.delete(task.id);
+      if (res.ok) {
+        const prevTotal = pointsRef.current.total;
+        pointsRef.current = {
+          total: prevTotal + res.points,
+          current: pointsRef.current.current + res.points,
+        };
+        setChildPoints(pointsRef.current);
+        updateChild(childId, {
+          total_points: pointsRef.current.total,
+          current_points: pointsRef.current.current,
+        });
+        void patchHomeCacheAfterComplete(childId, task.id, res.points);
+        // 跨篇章检查：既可能是海洋动物，也可能是恐龙
+        const newAnimal = checkAnyNewUnlock(prevTotal, pointsRef.current.total);
+        if (newAnimal) setTimeout(() => setUnlockAnimal(newAnimal), 400);
+      } else {
+        const msg = res.error?.message ?? '';
+        if (
+          msg.includes('已经打过卡') ||
+          msg.includes('unique') ||
+          msg.includes('duplicate key')
+        ) {
+          // 重复打卡：服务端已有记录，保留完成状态并拉一次最新数据对齐积分
+          setCompletedIds((prev) => (prev.includes(task.id) ? prev : [...prev, task.id]));
+          void loadData();
+        } else {
+          // 失败回滚：卡片恢复可点，提示原因
+          setCompletedIds((prev) => prev.filter((id) => id !== task.id));
+          notifyError(msg || '请稍后重试', '哎呀');
+        }
+      }
+    };
 
-      // 跨篇章检查：既可能是海洋动物，也可能是恐龙
-      const newAnimal = checkAnyNewUnlock(prevTotal, newTotal);
-
-      // 测量任务卡与积分卡位置，点燃星星飞行动画；
-      // 积分数字与解锁弹窗推迟到星星落地后再呈现，形成「打卡→星星飞→数字涨→解锁」的节奏。
+    // 测量任务卡与积分卡位置，点燃星星飞行动画；
+    // 积分数字与解锁弹窗推迟到星星落地后再呈现，形成「打卡→星星飞→数字涨→解锁」的节奏。
+    void (async () => {
       const [cardBox, pointsBox, containerBox] = await Promise.all([
         measure(taskCardRefs.current[task.id]),
         measure(pointsCardRef.current),
         measure(containerRef.current),
       ]);
-
       if (cardBox && pointsBox && containerBox) {
-        pendingRef.current = { points: { total: newTotal, current: newCurrent }, unlock: newAnimal };
+        // 上一轮飞行还没落地就点了新任务：先提交旧数据，避免被覆盖丢失
+        flushPendingCommits();
+        pendingCommitsRef.current.push(commit);
         setBurst({
           id: Date.now(),
           fromX: cardBox.x - containerBox.x + cardBox.w / 2,
@@ -224,34 +299,14 @@ export default function ChildTaskScreen() {
         });
       } else {
         // 测量失败兜底：直接提交，不阻塞奖励
-        setChildPoints({ total: newTotal, current: newCurrent });
-        if (newAnimal) setTimeout(() => setUnlockAnimal(newAnimal), 400);
+        void commit();
       }
-    } catch (e: any) {
-      // 重复打卡（服务端"今天已经打过卡啦"异常，或 23505 唯一约束兜底）：同步本地已完成状态
-      if (
-        e.message?.includes('已经打过卡') ||
-        e.message?.includes('unique') ||
-        e.message?.includes('duplicate key')
-      ) {
-        setCompletedIds((prev) => [...prev, task.id]);
-      } else {
-        notifyError(e.message ?? '请稍后重试', '哎呀');
-      }
-    }
-  }, [selectedChild, completedIds, childPoints, updateChild]);
+    })();
+  }, [selectedChild, completedIds, updateChild]);
 
-  // 星星落地：数字开始滚动，随后（若解锁）弹出新朋友庆祝
+  // 星星落地：提交积分（数字开始滚动），随后（若解锁）弹出新朋友庆祝
   const handleBurstFinished = useCallback(() => {
-    const pending = pendingRef.current;
-    pendingRef.current = null;
-    if (pending) {
-      setChildPoints(pending.points);
-      if (pending.unlock) {
-        const animal = pending.unlock;
-        setTimeout(() => setUnlockAnimal(animal), 500);
-      }
-    }
+    flushPendingCommits();
     // 让带延迟的尾星也飞完再移除覆盖层，避免被截断
     setTimeout(() => setBurst(null), 400);
   }, []);

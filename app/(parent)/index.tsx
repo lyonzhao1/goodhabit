@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuthStore } from '../../src/store/authStore';
 import { useChildStore } from '../../src/store/childStore';
@@ -91,30 +92,6 @@ export default function ParentHomeScreen() {
               </TouchableOpacity>
             </View>
 
-            {/* 快速切换到儿童模式 */}
-            {children.length > 0 && (
-              <View style={styles.switchSection}>
-                <Text style={styles.switchLabel}>
-                  点击头像进入儿童模式
-                </Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.childRow}>
-                  {children.map((child) => (
-                    <TouchableOpacity
-                      key={child.id}
-                      style={styles.childSwitchBtn}
-                      onPress={() => handleSwitchToChild(child)}
-                    >
-                      <Avatar name={child.name} color={child.avatar_color} size={56} />
-                      <Text style={styles.childSwitchName}>{child.name}</Text>
-                    </TouchableOpacity>
-                  ))}
-                </ScrollView>
-              </View>
-            )}
-          </View>
-          {/* 底部波浪装饰 */}
-          <View style={styles.waveDecor}>
-            <Text style={styles.waveText}>~~~~~~~~~~~~~~~~~~~~</Text>
           </View>
         </View>
 
@@ -149,12 +126,17 @@ export default function ParentHomeScreen() {
             </View>
           ) : (
             children.map((child) => (
-              <TouchableOpacity
+              <View
                 key={child.id}
-                onPress={() => router.push(`/(parent)/child/${child.id}`)}
-                activeOpacity={0.8}
+                style={[styles.childCard, { borderLeftColor: child.avatar_color }]}
               >
-                <View style={[styles.childCard, { borderLeftColor: child.avatar_color }]}>
+                {/* 上半区：点卡片 = 管理这个孩子的任务/礼物/记录 */}
+                <TouchableOpacity
+                  onPress={() => router.push(`/(parent)/child/${child.id}`)}
+                  activeOpacity={0.8}
+                  accessibilityRole="button"
+                  accessibilityLabel={`管理 ${child.name} 的任务和礼物`}
+                >
                   <View style={styles.childLeft}>
                     <Avatar name={child.name} color={child.avatar_color} size={56} />
                     <View style={styles.childText}>
@@ -167,15 +149,34 @@ export default function ParentHomeScreen() {
                         </View>
                       </View>
                       <Text style={styles.childTotalPoints}>
-                        累计 {child.total_points} 分
+                        累计 {child.total_points} 分 · 点卡片管理
                       </Text>
                     </View>
+                    <View style={styles.arrowWrap}>
+                      <Ionicons name={APP_ICONS.forward} size={18} color={COLORS.textMuted} />
+                    </View>
                   </View>
-                  <View style={styles.arrowWrap}>
-                    <Ionicons name={APP_ICONS.forward} size={18} color={COLORS.textMuted} />
-                  </View>
-                </View>
-              </TouchableOpacity>
+                </TouchableOpacity>
+
+                {/* 下半区：醒目的大按钮 = 把设备交给孩子玩 */}
+                <TouchableOpacity
+                  onPress={() => handleSwitchToChild(child)}
+                  activeOpacity={0.85}
+                  accessibilityRole="button"
+                  accessibilityLabel={`把设备交给 ${child.name}，进入儿童模式`}
+                >
+                  <LinearGradient
+                    colors={['#7C5CFC', '#A78BFA']}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 0 }}
+                    style={styles.playBtn}
+                  >
+                    <Ionicons name={APP_ICONS.points} size={18} color="#FFD93D" />
+                    <Text style={styles.playBtnText}>交给 {child.name} 去摘星星</Text>
+                    <Ionicons name={APP_ICONS.forward} size={16} color="rgba(255,255,255,0.9)" />
+                  </LinearGradient>
+                </TouchableOpacity>
+              </View>
             ))
           )}
         </View>
@@ -215,17 +216,6 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.full,
   },
   logoutText: { color: COLORS.white, fontSize: FONTS.small, fontWeight: '600' },
-
-  // 切换儿童模式
-  switchSection: { marginTop: SPACING.xs },
-  switchLabel: { fontSize: FONTS.small, color: 'rgba(255,255,255,0.85)', marginBottom: SPACING.sm, fontWeight: '600' },
-  childRow: { flexDirection: 'row' },
-  childSwitchBtn: { alignItems: 'center', marginRight: SPACING.lg },
-  childSwitchName: { fontSize: FONTS.tiny, color: COLORS.white, marginTop: 6, fontWeight: '600' },
-
-  // 波浪
-  waveDecor: { alignItems: 'center', marginTop: SPACING.xs },
-  waveText: { fontSize: 16, color: 'rgba(255,255,255,0.3)', letterSpacing: 2 },
 
   // 孩子列表
   section: { padding: SPACING.md },
@@ -274,22 +264,31 @@ const styles = StyleSheet.create({
   },
   emptyAddBtnText: { color: COLORS.white, fontSize: FONTS.regular, fontWeight: '700' },
 
-  // 孩子卡片
+  // 孩子卡片：上半区管理、下半区「交给孩子玩」大按钮，两种操作不再混淆
   childCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
     backgroundColor: COLORS.white,
     borderRadius: RADIUS.xl,
-    padding: SPACING.md,
-    marginBottom: SPACING.sm,
+    marginBottom: SPACING.md,
     borderLeftWidth: 5,
+    overflow: 'hidden',
     shadowColor: COLORS.cardShadow,
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 1,
     shadowRadius: 10,
     elevation: 3,
   },
-  childLeft: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: SPACING.md },
+  childLeft: { flexDirection: 'row', alignItems: 'center', gap: SPACING.md, padding: SPACING.md },
+  playBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 13,
+    marginHorizontal: SPACING.md,
+    marginBottom: SPACING.md,
+    borderRadius: RADIUS.lg,
+  },
+  playBtnText: { color: COLORS.white, fontSize: FONTS.regular, fontWeight: '800' },
   childText: { flex: 1 },
   childName: { fontSize: FONTS.large, fontWeight: '800', color: COLORS.textPrimary },
   pointsRow: { flexDirection: 'row', alignItems: 'center', marginTop: 4 },

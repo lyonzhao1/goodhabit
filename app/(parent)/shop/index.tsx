@@ -257,7 +257,7 @@ export default function ShopManageScreen() {
                 <Text style={styles.defaultsPreviewTitle}>推荐礼物：</Text>
                 {DEFAULT_REWARDS.map((r, i) => (
                   <View key={i} style={styles.defaultRewardChip}>
-                    <VisualIcon spec={{ emoji: r.icon }} size={18} />
+                    <VisualIcon spec={resolveRewardVisual(r.name, r.icon)} size={18} />
                     <Text style={styles.defaultRewardName}>{r.name}</Text>
                     <Text style={styles.defaultRewardPts}>
                       {POINTS_MARK}{r.pointsCost}

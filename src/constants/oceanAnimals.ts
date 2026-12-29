@@ -207,36 +207,5 @@ export const OCEAN_ANIMALS: OceanAnimal[] = [
   },
 ];
 
-// 根据总积分获取当前解锁状态
-export function getUnlockedAnimals(totalPoints: number): {
-  unlocked: OceanAnimal[];
-  locked: OceanAnimal[];
-  nextAnimal: OceanAnimal | null;
-  progressToNext: number; // 0-100 的百分比
-} {
-  const unlocked = OCEAN_ANIMALS.filter(a => a.unlockPoints <= totalPoints);
-  const locked = OCEAN_ANIMALS.filter(a => a.unlockPoints > totalPoints);
-  const nextAnimal = locked.length > 0 ? locked[0] : null;
-
-  let progressToNext = 100;
-  if (nextAnimal) {
-    const prevAnimal = unlocked[unlocked.length - 1];
-    const prevPoints = prevAnimal ? prevAnimal.unlockPoints : 0;
-    const range = nextAnimal.unlockPoints - prevPoints;
-    const earned = totalPoints - prevPoints;
-    progressToNext = Math.min(100, Math.floor((earned / range) * 100));
-  }
-
-  return { unlocked, locked, nextAnimal, progressToNext };
-}
-
-// 检查是否解锁了新动物（用于触发庆祝动画）
-export function checkNewUnlock(
-  prevPoints: number,
-  newPoints: number
-): OceanAnimal | null {
-  const newlyUnlocked = OCEAN_ANIMALS.find(
-    a => a.unlockPoints > prevPoints && a.unlockPoints <= newPoints
-  );
-  return newlyUnlocked || null;
-}
+// 解锁进度 / 新解锁检查统一由 collectibles.ts 提供（跨海洋 + 恐龙两篇章），
+// 原来只覆盖海洋篇的 getUnlockedAnimals / checkNewUnlock 已删除。

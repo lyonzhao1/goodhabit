@@ -746,3 +746,78 @@ GRANT SELECT (id, email, created_at, updated_at) ON profiles TO authenticated;
 
 REVOKE SELECT ON profiles FROM anon;
 GRANT SELECT (id, email, created_at, updated_at) ON profiles TO anon;
+
+-- ========================
+-- 7. child_dashboard：儿童端一次请求取齐全部数据（见迁移 007）
+--    首页 3 个请求合并为 1 个；p_include_shop=true 时附带星愿池数据
+-- ========================
+CREATE OR REPLACE FUNCTION child_dashboard(
+  p_child_id UUID,
+  p_timezone TEXT DEFAULT 'UTC',
+  p_include_shop BOOLEAN DEFAULT false
+)
+RETURNS JSON
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_child RECORD;
+  v_today DATE;
+  v_result JSON;
+BEGIN
+  -- 归属校验写进 WHERE：未登录时 auth.uid() 为 NULL，条件不成立，直接拒绝
+  SELECT * INTO v_child
+  FROM children
+  WHERE id = p_child_id AND parent_id = auth.uid();
+  IF NOT FOUND THEN
+    RAISE EXCEPTION '孩子档案不存在';
+  END IF;
+
+  -- 「今天」按客户端时区计算，与 complete_task 的日界线保持一致
+  v_today := timezone(p_timezone, now())::date;
+
+  SELECT json_build_object(
+    'child', row_to_json(v_child),
+    'tasks', COALESCE(
+      (SELECT json_agg(t ORDER BY t.sort_order)
+       FROM tasks t
+       WHERE t.child_id = p_child_id AND t.is_active = true),
+      '[]'::json
+    ),
+    'completed_today', COALESCE(
+      (SELECT json_agg(tc.task_id)
+       FROM task_completions tc
+       WHERE tc.child_id = p_child_id AND tc.completed_at = v_today),
+      '[]'::json
+    )
+  ) INTO v_result;
+
+  -- 星愿池数据按需附带（首页不需要，少查两张表）
+  IF p_include_shop THEN
+    v_result := v_result || json_build_object(
+      'rewards', COALESCE(
+        (SELECT json_agg(r ORDER BY r.points_cost)
+         FROM rewards r
+         WHERE r.parent_id = auth.uid() AND r.is_active = true),
+        '[]'::json
+      ),
+      'redemptions', COALESCE(
+        (SELECT json_agg(x ORDER BY x.redeemed_at DESC)
+         FROM (
+           SELECT * FROM reward_redemptions
+           WHERE child_id = p_child_id
+           ORDER BY redeemed_at DESC
+           LIMIT 30
+         ) x),
+        '[]'::json
+      )
+    );
+  END IF;
+
+  RETURN v_result;
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION child_dashboard(UUID, TEXT, BOOLEAN) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION child_dashboard(UUID, TEXT, BOOLEAN) TO authenticated;

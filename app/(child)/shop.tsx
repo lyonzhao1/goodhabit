@@ -14,9 +14,14 @@ import { Ionicons } from '@expo/vector-icons';
 import { useModeStore } from '../../src/store/modeStore';
 import { useChildStore } from '../../src/store/childStore';
 import { useAuthStore } from '../../src/store/authStore';
-import { getActiveRewardsForChild, redeemReward, getRedemptionHistory } from '../../src/services/rewardService';
-import { getChild } from '../../src/services/childService';
-import { COLORS, FONTS, SPACING, RADIUS, CHILD_NIGHT_GRADIENT, SCORE_GRADIENT } from '../../src/constants/theme';
+import { redeemReward } from '../../src/services/rewardService';
+import {
+  fetchChildDashboard,
+  readDashboardCache,
+  patchShopCacheAfterRedeem,
+  type ChildDashboard,
+} from '../../src/services/dashboardService';
+import { COLORS, FONTS, SPACING, RADIUS, CHILD_NIGHT_GRADIENT, SCORE_GRADIENT, hexToRgba } from '../../src/constants/theme';
 import { APP_ICONS, POINTS_MARK, resolveRewardVisual } from '../../src/constants/icons';
 import { notify, notifyError, confirmAction } from '../../src/utils/dialog';
 import { Database } from '../../src/services/supabase';
@@ -70,18 +75,27 @@ export default function ChildShopScreen() {
 
   const starRotation = starSpin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
 
+  // 拉取序号：兑换后的刷新与在途请求可能重叠，只认最新一次结果
+  const loadSeqRef = useRef(0);
+
+  function applyShop(d: ChildDashboard) {
+    if (!selectedChild) return;
+    setRewards(d.rewards ?? []);
+    setHistory(d.redemptions ?? []);
+    setCurrentPoints(d.child.current_points);
+    updateChild(selectedChild.id, d.child);
+  }
+
   async function loadData() {
     if (!selectedChild || !user) return;
+    const seq = ++loadSeqRef.current;
+    // 缓存秒开 + 后台校验（单请求取齐礼物/历史/积分，原来要 3 个请求）
+    const cached = await readDashboardCache(selectedChild.id, true);
+    if (cached && seq === loadSeqRef.current) applyShop(cached);
     try {
-      const [rewardsData, histData, childData] = await Promise.all([
-        getActiveRewardsForChild(user.id),
-        getRedemptionHistory(selectedChild.id),
-        getChild(selectedChild.id),
-      ]);
-      setRewards(rewardsData);
-      setHistory(histData);
-      setCurrentPoints(childData.current_points);
-      updateChild(selectedChild.id, childData);
+      const fresh = await fetchChildDashboard(selectedChild.id, true);
+      if (seq !== loadSeqRef.current) return;
+      applyShop(fresh);
     } catch (e: any) {
       console.error('[ChildShop] loadData error:', e);
     }
@@ -110,6 +124,22 @@ export default function ChildShopScreen() {
         try {
           // 兑换即成交（服务端原子执行：扣分 + 扣库存 + 写入已兑换记录）
           const result = await redeemReward(reward.id, selectedChild.id);
+          // 同步修补本地缓存，下次进页面秒开即是最新余额
+          void patchShopCacheAfterRedeem(
+            selectedChild.id,
+            {
+              id: result.redemptionId,
+              reward_id: reward.id,
+              child_id: selectedChild.id,
+              reward_name: result.rewardName,
+              points_spent: result.pointsSpent,
+              status: 'confirmed',
+              points_reserved: true,
+              redeemed_at: new Date().toISOString(),
+              confirmed_at: new Date().toISOString(),
+            },
+            reward.id
+          );
           await loadData();
           notify('换到啦！', `${result.rewardName} 已经兑换成功，去找爸爸妈妈领取吧。`);
         } catch (e: any) {
@@ -124,7 +154,9 @@ export default function ChildShopScreen() {
   const renderRewardCard = ({ item, index }: { item: Reward; index: number }) => {
     const canAfford = currentPoints >= item.points_cost;
     const busy = redeeming === item.id;
-    const iconBg = ICON_BG_COLORS[index % ICON_BG_COLORS.length];
+    // 图标类别色优先（同类礼物同色），无类别色时才用轮换底色
+    const visual = resolveRewardVisual(item.name, item.icon);
+    const iconBg = visual.tint ? hexToRgba(visual.tint, 0.16) : ICON_BG_COLORS[index % ICON_BG_COLORS.length];
     const progress = Math.min(100, Math.round((currentPoints / item.points_cost) * 100));
 
     return (
@@ -140,10 +172,10 @@ export default function ChildShopScreen() {
             : `${item.name}，还差 ${item.points_cost - currentPoints} 颗星星`
         }
       >
-        {/* 圆形图标区 */}
+        {/* 圆形图标区（类别色芯片） */}
         <View style={[styles.gridIconWrap, { backgroundColor: iconBg }]}>
           <VisualIcon
-            spec={resolveRewardVisual(item.name, item.icon)}
+            spec={visual}
             size={36}
             color={COLORS.primary}
           />

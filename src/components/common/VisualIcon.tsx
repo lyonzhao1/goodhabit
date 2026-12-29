@@ -1,6 +1,6 @@
 import React from 'react';
 import { Text, StyleSheet, View, StyleProp, TextStyle } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import type { IconSpec } from '../../constants/icons';
 
 interface VisualIconProps {
@@ -12,36 +12,48 @@ interface VisualIconProps {
 
 /**
  * 渲染任务 / 礼物 / 收集物的图标：
- * - 有 emoji 时用 emoji（保留童趣）
- * - 没有 emoji 时用矢量图标兜底（稳定、可着色）
+ * - mci / ion 矢量图标优先（全平台一致、可着色），颜色取类别色 tint
+ * - emoji 仅在家长显式选择或收集物时使用（保留童趣）
  *
  * emoji 用固定 lineHeight 包一层，避免不同平台 emoji 字体基线不一致
  * 导致整行文字跳动。
  */
 export default function VisualIcon({ spec, size = 24, color = '#FFFFFF', style }: VisualIconProps) {
-  if (spec.emoji) {
+  if (spec.mci) {
     return (
-      <Text
-        style={[
-          styles.emoji,
-          { fontSize: size, lineHeight: Math.round(size * 1.15) },
-          style,
-        ]}
-        allowFontScaling={false}
-      >
-        {spec.emoji}
-      </Text>
+      <View style={styles.ionWrap}>
+        <MaterialCommunityIcons
+          name={spec.mci}
+          size={Math.round(size * 1.05)}
+          color={spec.tint ?? color}
+        />
+      </View>
+    );
+  }
+
+  if (spec.ion) {
+    return (
+      <View style={styles.ionWrap}>
+        <Ionicons
+          name={spec.ion}
+          size={Math.round(size * 0.95)}
+          color={spec.tint ?? color}
+        />
+      </View>
     );
   }
 
   return (
-    <View style={styles.ionWrap}>
-      <Ionicons
-        name={spec.ion ?? 'help-circle-outline'}
-        size={Math.round(size * 0.95)}
-        color={color}
-      />
-    </View>
+    <Text
+      style={[
+        styles.emoji,
+        { fontSize: size, lineHeight: Math.round(size * 1.15) },
+        style,
+      ]}
+      allowFontScaling={false}
+    >
+      {spec.emoji}
+    </Text>
   );
 }
 

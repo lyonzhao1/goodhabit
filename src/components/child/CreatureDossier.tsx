@@ -3,7 +3,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, { FadeInDown, FadeInUp, ZoomIn } from 'react-native-reanimated';
-import { COLORS, FONTS, RADIUS, SPACING } from '../../constants/theme';
+import { COLORS, FONTS, RADIUS, SPACING, hexToRgba, readableOn } from '../../constants/theme';
 import { APP_ICONS, type IoniconName } from '../../constants/icons';
 import type { AnimalMotion } from '../../constants/oceanAnimalFacts';
 import { LivingAnimal } from './animations/LivingAnimal';
@@ -73,12 +73,14 @@ const THEME = {
   ocean: {
     unlockedGradient: ['#EAF7FF', '#FFFFFF'],
     lockedGradient: ['#F1F2F4', '#FFFFFF'],
-    backdrop: true,
+    backdropColor: 'rgba(126,200,227,0.4)',
+    shafts: true,
   },
   land: {
     unlockedGradient: ['#FFF7E8', '#FFFFFF'],
     lockedGradient: ['#F5F3F0', '#FFFFFF'],
-    backdrop: false,
+    backdropColor: 'rgba(255,179,71,0.3)',
+    shafts: false,
   },
 } as const;
 
@@ -109,8 +111,12 @@ export function CreatureDossier({
           >
             <View style={styles.handle} />
 
-            {creature.unlocked && theme.backdrop ? (
-              <OceanBackdrop bubbleCount={9} showShafts={false} />
+            {creature.unlocked ? (
+              <OceanBackdrop
+                bubbleCount={9}
+                showShafts={theme.shafts}
+                bubbleColor={theme.backdropColor}
+              />
             ) : null}
 
             <ScrollView
@@ -121,15 +127,26 @@ export function CreatureDossier({
               {/* ===== 登场 ===== */}
               <View style={styles.stage}>
                 {creature.unlocked ? (
-                  <Animated.View entering={ZoomIn.springify().damping(14).delay(80)}>
-                    <LivingAnimal
-                      emoji={creature.emoji}
-                      motion={creature.motion}
-                      size={96}
-                      intensity={1}
-                      glowColor={creature.color}
+                  <>
+                    {/* 主题色聚光：每只动物有自己的登场氛围，不再是统一白底 */}
+                    <View
+                      pointerEvents="none"
+                      style={[styles.stageGlow, { backgroundColor: hexToRgba(creature.color, 0.16) }]}
                     />
-                  </Animated.View>
+                    <View
+                      pointerEvents="none"
+                      style={[styles.stageRing, { borderColor: hexToRgba(creature.color, 0.4) }]}
+                    />
+                    <Animated.View entering={ZoomIn.springify().damping(14).delay(80)}>
+                      <LivingAnimal
+                        emoji={creature.emoji}
+                        motion={creature.motion}
+                        size={96}
+                        intensity={1}
+                        glowColor={creature.color}
+                      />
+                    </Animated.View>
+                  </>
                 ) : (
                   <View style={styles.lockedStage}>
                     <Text style={styles.lockedSilhouette}>{creature.emoji}</Text>
@@ -144,7 +161,7 @@ export function CreatureDossier({
               <Animated.View entering={FadeInDown.delay(140).duration(320)} style={styles.titleBlock}>
                 <Text style={styles.name}>{creature.unlocked ? creature.name : '？？？'}</Text>
                 {creature.unlocked && creature.enName ? (
-                  <Text style={styles.enName}>{creature.enName}</Text>
+                  <Text style={[styles.enName, { color: creature.color }]}>{creature.enName}</Text>
                 ) : null}
                 <Text style={styles.category}>
                   {creature.unlocked ? creature.category : '还没解锁的神秘朋友'}
@@ -172,6 +189,7 @@ export function CreatureDossier({
                         icon={stat.icon}
                         label={stat.label}
                         value={stat.value}
+                        accent={creature.color}
                       />
                     ))}
                   </Animated.View>
@@ -225,7 +243,16 @@ export function CreatureDossier({
                   </View>
 
                   {/* ===== 一句话简介 ===== */}
-                  <Animated.View entering={FadeInDown.delay(700).duration(320)} style={styles.descBox}>
+                  <Animated.View
+                    entering={FadeInDown.delay(700).duration(320)}
+                    style={[
+                      styles.descBox,
+                      {
+                        backgroundColor: hexToRgba(creature.color, 0.09),
+                        borderLeftColor: creature.color,
+                      },
+                    ]}
+                  >
                     <Text style={styles.descText}>{creature.description}</Text>
                   </Animated.View>
                 </>
@@ -261,19 +288,35 @@ export function CreatureDossier({
                 {creature.unlocked && onWatchIntro ? (
                   <Pressable
                     onPress={onWatchIntro}
-                    style={({ pressed }) => [styles.introBtn, pressed && styles.pressed]}
+                    style={({ pressed }) => [
+                      styles.introBtn,
+                      {
+                        borderColor: creature.color,
+                        backgroundColor: hexToRgba(creature.color, 0.08),
+                      },
+                      pressed && styles.pressed,
+                    ]}
                     accessibilityRole="button"
-                    accessibilityLabel={`观看${creature.name}的十秒介绍`}
+                    accessibilityLabel={`观看${creature.name}的故事短片`}
                   >
-                    <Ionicons name={APP_ICONS.enable} size={16} color={COLORS.primary} />
-                    <Text style={styles.introBtnText}>看10秒介绍</Text>
+                    <Ionicons name={APP_ICONS.enable} size={16} color={creature.color} />
+                    <Text style={[styles.introBtnText, { color: creature.color }]}>看故事短片</Text>
                   </Pressable>
                 ) : null}
                 <Pressable
                   onPress={onClose}
-                  style={({ pressed }) => [styles.closeBtn, pressed && styles.pressed]}
+                  style={({ pressed }) => [
+                    styles.closeBtn,
+                    { backgroundColor: creature.unlocked ? creature.color : COLORS.primary },
+                    pressed && styles.pressed,
+                  ]}
                 >
-                  <Text style={styles.closeBtnText}>
+                  <Text
+                    style={[
+                      styles.closeBtnText,
+                      { color: creature.unlocked ? readableOn(creature.color) : '#FFFFFF' },
+                    ]}
+                  >
                     {creature.unlocked ? '我记住啦' : '回去继续努力'}
                   </Text>
                 </Pressable>
@@ -286,11 +329,11 @@ export function CreatureDossier({
   );
 }
 
-function StatCell({ icon, label, value }: DossierStat) {
+function StatCell({ icon, label, value, accent }: DossierStat & { accent: string }) {
   return (
     <View style={styles.statCell}>
       <View style={styles.statIconRow}>
-        <Ionicons name={icon} size={13} color={COLORS.primary} />
+        <Ionicons name={icon} size={13} color={accent} />
         <Text style={styles.statLabel}>{label}</Text>
       </View>
       <Text style={styles.statValue} numberOfLines={3}>
@@ -327,6 +370,19 @@ const styles = StyleSheet.create({
 
   // 登场
   stage: { alignItems: 'center', justifyContent: 'center', minHeight: 168, zIndex: 1 },
+  stageGlow: {
+    position: 'absolute',
+    width: 190,
+    height: 190,
+    borderRadius: 95,
+  },
+  stageRing: {
+    position: 'absolute',
+    width: 150,
+    height: 150,
+    borderRadius: 75,
+    borderWidth: 2,
+  },
   lockedStage: { alignItems: 'center', justifyContent: 'center' },
   lockedSilhouette: { fontSize: 88, opacity: 0.16 },
   lockBadge: {
@@ -344,7 +400,6 @@ const styles = StyleSheet.create({
   name: { fontSize: FONTS.h1, fontWeight: '900', color: COLORS.textPrimary },
   enName: {
     fontSize: FONTS.small,
-    color: COLORS.primary,
     fontWeight: '700',
     marginTop: 2,
     letterSpacing: 0.6,
@@ -435,13 +490,11 @@ const styles = StyleSheet.create({
   factIndexText: { fontSize: 13, fontWeight: '900', color: '#FFFFFF' },
   factText: { flex: 1, fontSize: FONTS.small, color: COLORS.textPrimary, lineHeight: 21 },
 
-  // 简介
+  // 简介（底色与描边随动物主题色，见组件内联样式）
   descBox: {
-    backgroundColor: 'rgba(79,168,216,0.1)',
     borderRadius: RADIUS.lg,
     padding: SPACING.md,
     borderLeftWidth: 4,
-    borderLeftColor: COLORS.primary,
   },
   descText: { fontSize: FONTS.small, color: COLORS.textPrimary, lineHeight: 21 },
 
@@ -490,18 +543,15 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.full,
     paddingVertical: SPACING.md,
     borderWidth: 1.5,
-    borderColor: COLORS.primary,
-    backgroundColor: COLORS.primary + '10',
   },
-  introBtnText: { color: COLORS.primary, fontSize: FONTS.body, fontWeight: '800' },
+  introBtnText: { fontSize: FONTS.body, fontWeight: '800' },
   closeBtn: {
     flex: 1,
-    backgroundColor: COLORS.primary,
     borderRadius: RADIUS.full,
     paddingVertical: SPACING.md,
     alignItems: 'center',
   },
-  closeBtnText: { color: '#FFFFFF', fontSize: FONTS.body, fontWeight: '800' },
+  closeBtnText: { fontSize: FONTS.body, fontWeight: '800' },
   pressed: { opacity: 0.85 },
 });
 

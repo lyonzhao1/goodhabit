@@ -121,3 +121,37 @@ export const SCORE_GRADIENT = {
   start: { x: 0, y: 0 },
   end: { x: 1, y: 1 },
 };
+
+/**
+ * 把 #RRGGBB 转成 rgba() 字符串。
+ * 收集物的主题色要派生出一整套氛围（光晕/底色/描边），
+ * 统一走这里，避免各处手写 'color + 25' 这种拼接散落全项目。
+ */
+export function hexToRgba(hex: string, alpha: number): string {
+  const h = hex.replace('#', '');
+  const r = parseInt(h.slice(0, 2), 16);
+  const g = parseInt(h.slice(2, 4), 16);
+  const b = parseInt(h.slice(4, 6), 16);
+  return `rgba(${r},${g},${b},${alpha})`;
+}
+
+/** 按背景色亮度挑可读的文字颜色（浅色背景用深字，深色背景用白字） */
+export function readableOn(hex: string): string {
+  const h = hex.replace('#', '');
+  const r = parseInt(h.slice(0, 2), 16);
+  const g = parseInt(h.slice(2, 4), 16);
+  const b = parseInt(h.slice(4, 6), 16);
+  // 感知亮度（ITU-R BT.601）
+  const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+  return luma > 160 ? '#241A4D' : '#FFFFFF';
+}
+
+/** 把颜色调亮（用于渐变终点），amount 0~1 */
+export function lighten(hex: string, amount: number): string {
+  const h = hex.replace('#', '');
+  const mix = (c: number) => Math.round(c + (255 - c) * amount);
+  const r = mix(parseInt(h.slice(0, 2), 16));
+  const g = mix(parseInt(h.slice(2, 4), 16));
+  const b = mix(parseInt(h.slice(4, 6), 16));
+  return `rgb(${r},${g},${b})`;
+}

@@ -311,7 +311,7 @@ export default function ChildDetailScreen() {
               <View style={styles.defaultsGrid}>
                 {DEFAULT_TASKS.map((t, i) => (
                   <View key={i} style={styles.defaultTaskChip}>
-                    <VisualIcon spec={{ emoji: t.icon }} size={16} />
+                    <VisualIcon spec={resolveTaskVisual(t.name, t.icon)} size={16} />
                     <Text style={styles.defaultTaskName}>{t.name}</Text>
                     <Text style={styles.defaultTaskPts}>+{t.points}</Text>
                   </View>

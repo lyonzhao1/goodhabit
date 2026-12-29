@@ -4,16 +4,64 @@ import {
   View,
   StyleSheet,
   Text,
-  TouchableOpacity,
+  Pressable,
   type ColorValue,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import Animated, {
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import { router } from 'expo-router';
 import { COLORS } from '../../src/constants/theme';
 import { APP_ICONS, type AppIconKey } from '../../src/constants/icons';
 import { useModeStore } from '../../src/store/modeStore';
-import { confirmAction } from '../../src/utils/dialog';
 import { StatusBar } from 'expo-status-bar';
+
+/** 长按多久才退出：孩子随手一拍（<0.7 秒）不会触发 */
+const EXIT_HOLD_MS = 700;
+
+/**
+ * 退出儿童模式 = 长按 0.7 秒，按钮内部有进度填充反馈。
+ * 取代原来的「点小按钮 → 弹确认框 → 再点确认」两步操作：
+ * 一个手势完成，且天然防孩子误触（拍一下进度条就退回去了）。
+ */
+function LongPressExit() {
+  const { switchToParentMode } = useModeStore();
+  const progress = useSharedValue(0);
+
+  const fillStyle = useAnimatedStyle(() => ({
+    width: `${progress.value * 100}%`,
+  }));
+
+  function exit() {
+    switchToParentMode();
+    router.replace('/(parent)');
+  }
+
+  return (
+    <Pressable
+      onPressIn={() => {
+        progress.value = withTiming(1, { duration: EXIT_HOLD_MS }, (finished) => {
+          if (finished) runOnJS(exit)();
+        });
+      }}
+      onPressOut={() => {
+        // 提前松手：进度退回，不退出
+        progress.value = withTiming(0, { duration: 180 });
+      }}
+      style={styles.headerBtn}
+      accessibilityRole="button"
+      accessibilityLabel="长按 0.7 秒返回家长模式"
+    >
+      <Animated.View style={[styles.headerBtnFill, fillStyle]} pointerEvents="none" />
+      <Ionicons name={APP_ICONS.lock} size={14} color="rgba(255,255,255,0.85)" />
+      <Text style={styles.headerBtnText}>长按回家长</Text>
+    </Pressable>
+  );
+}
 
 // 深色底上只靠颜色区分选中态不够明显，再加一层浅紫胶囊
 function TabIcon({
@@ -35,21 +83,7 @@ function TabIcon({
 }
 
 export default function ChildLayout() {
-  const { switchToParentMode, selectedChild } = useModeStore();
-
-  // 退出儿童模式：不再需要 PIN 验证，仅保留一次轻量确认，避免孩子误触直接跳出。
-  function handleExitPress() {
-    confirmAction({
-      title: '退出儿童模式',
-      message: '确定要回到家长模式吗？',
-      confirmText: '退出',
-      cancelText: '再玩一会',
-      onConfirm: () => {
-        switchToParentMode();
-        router.replace('/(parent)');
-      },
-    });
-  }
+  const { selectedChild } = useModeStore();
 
   return (
     <>
@@ -70,17 +104,7 @@ export default function ChildLayout() {
           headerStyle: { backgroundColor: COLORS.nightSky },
           headerTintColor: '#fff',
           headerTitleStyle: { fontWeight: '700' },
-          headerRight: () => (
-            <TouchableOpacity
-              style={styles.headerBtn}
-              onPress={handleExitPress}
-              accessibilityRole="button"
-              accessibilityLabel="返回家长模式"
-            >
-              <Ionicons name={APP_ICONS.lock} size={14} color="rgba(255,255,255,0.85)" />
-              <Text style={styles.headerBtnText}>家长</Text>
-            </TouchableOpacity>
-          ),
+          headerRight: () => <LongPressExit />,
         }}
       >
         <Tabs.Screen
@@ -129,12 +153,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 4,
     marginRight: 16,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
     borderRadius: 999,
     backgroundColor: 'rgba(167,139,250,0.18)',
     borderWidth: 1,
     borderColor: 'rgba(167,139,250,0.35)',
+    overflow: 'hidden',
+  },
+  headerBtnFill: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(167,139,250,0.5)',
   },
   headerBtnText: { color: 'rgba(255,255,255,0.85)', fontSize: 13, fontWeight: '600' },
   tabIconWrap: {

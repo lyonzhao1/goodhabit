@@ -1,189 +1,281 @@
-import React, { useEffect, useRef, memo } from 'react';
+import React, { useEffect, memo } from 'react';
 import {
   Modal,
   View,
   Text,
   StyleSheet,
-  Animated,
-  TouchableOpacity,
+  Pressable,
   useWindowDimensions,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import Animated, {
+  Easing,
+  FadeIn,
+  ZoomIn,
+  interpolate,
+  useAnimatedStyle,
+  useSharedValue,
+  withDelay,
+  withRepeat,
+  withTiming,
+} from 'react-native-reanimated';
+import { Ionicons } from '@expo/vector-icons';
 import { getAnimalVisual } from '../../constants/oceanAnimals';
 import {
   CHAPTERS,
   getCreatureChapter,
   type Collectible,
 } from '../../constants/collectibles';
-import { Ionicons } from '@expo/vector-icons';
-import { COLORS, FONTS, RADIUS, SPACING } from '../../constants/theme';
+import { FONTS, RADIUS, SPACING, hexToRgba, readableOn, lighten } from '../../constants/theme';
 import { APP_ICONS } from '../../constants/icons';
 import VisualIcon from '../common/VisualIcon';
 
-// 彩屑配置：位置/延迟/字号集中管理，避免散落在 JSX 里
-interface ConfettiSpec {
-  emoji: string;
-  left: `${number}%`;
-  size: number;
-  delay: number;
-}
-
-const CONFETTI: ConfettiSpec[] = [
-  { emoji: '🎊', left: '6%', size: 28, delay: 0 },
-  { emoji: '✨', left: '24%', size: 26, delay: 120 },
-  { emoji: '🎉', left: '44%', size: 30, delay: 60 },
-  { emoji: '⭐', left: '63%', size: 24, delay: 200 },
-  { emoji: '🌟', left: '81%', size: 28, delay: 160 },
-];
+/**
+ * UnlockModal —— 新朋友解锁庆祝
+ *
+ * 设计原则：每只动物有自己的「登场氛围」，而不是千篇一律的深色卡片。
+ * - 背景光晕、旋转光芒、徽章描边、按钮渐变全部由 animal.color 派生；
+ * - 彩屑用 ★ 文本字形 + 圆点混合（可着色、全平台一致），16 颗错峰飘落；
+ * - 全部动画跑在 Reanimated UI 线程，不占 JS 线程，低端平板也流畅。
+ */
 
 interface UnlockModalProps {
   visible: boolean;
   /** 海洋动物或恐龙都满足 Collectible 结构 */
   animal: Collectible | null;
   onClose: () => void;
-  /** 提供时展示「看10秒介绍」入口 */
+  /** 提供时展示「看故事短片」入口 */
   onWatchIntro?: () => void;
 }
 
-// 不直接 export default：文件末尾以 export default memo(UnlockModal) 导出（避免重渲染）
-function UnlockModal({ visible, animal, onClose, onWatchIntro }: UnlockModalProps) {
-  // 彩屑需要飘落整屏，高度用 useWindowDimensions 实时取
-  const { height: screenHeight } = useWindowDimensions();
-  const scaleAnim = useRef(new Animated.Value(0)).current;
-  const rotateAnim = useRef(new Animated.Value(0)).current;
-  const opacityAnim = useRef(new Animated.Value(0)).current;
-  const confettiAnims = useRef(CONFETTI.map(() => new Animated.Value(0))).current;
+// ---------- 彩屑 ----------
+interface ConfettiSeed {
+  left: number;      // 0~1 屏宽比例
+  delay: number;
+  duration: number;
+  size: number;
+  drift: number;     // 水平漂移 px
+  spin: number;      // 旋转角度
+  color: string;
+  star: boolean;     // ★ 字形 or 圆点
+}
 
+/** 固定种子伪随机：同一只动物每次解锁彩屑形态一致，不闪变 */
+function makeConfetti(animal: Collectible, screenW: number): ConfettiSeed[] {
+  let seed = animal.id * 7919 + 13;
+  const rand = () => {
+    seed = (seed * 9301 + 49297) % 233280;
+    return seed / 233280;
+  };
+  const palette = [animal.color, '#FFD93D', '#FFFFFF', '#F0ABFC', lighten(animal.color, 0.35)];
+  return Array.from({ length: 16 }, (_, i) => ({
+    left: rand(),
+    delay: rand() * 650,
+    duration: 1700 + rand() * 1100,
+    size: 10 + rand() * 13,
+    drift: (rand() - 0.5) * 90,
+    spin: 180 + rand() * 360,
+    color: palette[i % palette.length],
+    star: rand() > 0.4,
+  })).map((s) => ({ ...s, left: s.left * screenW }));
+}
+
+function ConfettiPiece({ seed, screenH }: { seed: ConfettiSeed; screenH: number }) {
+  const t = useSharedValue(0);
   useEffect(() => {
-    if (visible) {
-      scaleAnim.setValue(0);
-      rotateAnim.setValue(0);
-      opacityAnim.setValue(0);
-      confettiAnims.forEach((a) => a.setValue(0));
+    t.value = withDelay(
+      seed.delay,
+      withTiming(1, { duration: seed.duration, easing: Easing.in(Easing.quad) })
+    );
+  }, []);
 
-      Animated.parallel([
-        Animated.spring(scaleAnim, {
-          toValue: 1,
-          tension: 50,
-          friction: 5,
-          useNativeDriver: true,
-        }),
-        Animated.timing(opacityAnim, {
-          toValue: 1,
-          duration: 200,
-          useNativeDriver: true,
-        }),
-        Animated.sequence([
-          Animated.timing(rotateAnim, { toValue: -0.1, duration: 100, useNativeDriver: true }),
-          Animated.timing(rotateAnim, { toValue: 0.1, duration: 200, useNativeDriver: true }),
-          Animated.timing(rotateAnim, { toValue: -0.05, duration: 150, useNativeDriver: true }),
-          Animated.timing(rotateAnim, { toValue: 0, duration: 100, useNativeDriver: true }),
-        ]),
-        // 逐条飘落，用 transform 驱动（top 等布局属性不支持原生驱动）
-        ...CONFETTI.map((item, i) =>
-          Animated.sequence([
-            Animated.delay(item.delay),
-            Animated.timing(confettiAnims[i], {
-              toValue: 1,
-              duration: 1500,
-              useNativeDriver: true,
-            }),
-          ])
-        ),
-      ]).start();
-    }
-  }, [visible]);
+  const style = useAnimatedStyle(() => ({
+    opacity: interpolate(t.value, [0, 0.08, 0.72, 1], [0, 1, 1, 0]),
+    transform: [
+      { translateY: interpolate(t.value, [0, 1], [-50, screenH + 30]) },
+      { translateX: t.value * seed.drift },
+      { rotate: `${t.value * seed.spin}deg` },
+    ],
+  }));
+
+  if (seed.star) {
+    return (
+      <Animated.Text
+        pointerEvents="none"
+        style={[
+          styles.confettiStar,
+          { left: seed.left, fontSize: seed.size, color: seed.color, lineHeight: seed.size * 1.2 },
+          style,
+        ]}
+      >
+        ★
+      </Animated.Text>
+    );
+  }
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[
+        styles.confettiDot,
+        {
+          left: seed.left,
+          width: seed.size * 0.55,
+          height: seed.size * 0.55,
+          borderRadius: seed.size * 0.28,
+          backgroundColor: seed.color,
+        },
+        style,
+      ]}
+    />
+  );
+}
+
+// ---------- 旋转光芒 ----------
+function Sunburst({ color }: { color: string }) {
+  const spin = useSharedValue(0);
+  useEffect(() => {
+    spin.value = withRepeat(
+      withTiming(1, { duration: 14000, easing: Easing.linear }),
+      -1,
+      false
+    );
+  }, []);
+  const style = useAnimatedStyle(() => ({ transform: [{ rotate: `${spin.value * 360}deg` }] }));
+  return (
+    <Animated.View pointerEvents="none" style={[styles.sunburst, style]}>
+      {Array.from({ length: 8 }, (_, i) => (
+        <View
+          key={i}
+          style={[
+            styles.ray,
+            {
+              backgroundColor: hexToRgba(color, 0.28),
+              transform: [{ rotate: `${i * 45}deg` }, { translateY: -78 }],
+            },
+          ]}
+        />
+      ))}
+    </Animated.View>
+  );
+}
+
+// ---------- 徽章光晕呼吸 ----------
+function GlowRing({ color }: { color: string }) {
+  const pulse = useSharedValue(0);
+  useEffect(() => {
+    pulse.value = withRepeat(
+      withTiming(1, { duration: 1600, easing: Easing.inOut(Easing.sin) }),
+      -1,
+      true
+    );
+  }, []);
+  const style = useAnimatedStyle(() => ({
+    opacity: interpolate(pulse.value, [0, 1], [0.4, 0.12]),
+    transform: [{ scale: interpolate(pulse.value, [0, 1], [0.92, 1.22]) }],
+  }));
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[styles.glowRing, { backgroundColor: hexToRgba(color, 0.5) }, style]}
+    />
+  );
+}
+
+function UnlockModal({ visible, animal, onClose, onWatchIntro }: UnlockModalProps) {
+  const { width: screenW, height: screenH } = useWindowDimensions();
 
   if (!animal) return null;
 
-  const rotate = rotateAnim.interpolate({
-    inputRange: [-1, 1],
-    outputRange: ['-30deg', '30deg'],
-  });
+  const chapter = CHAPTERS[getCreatureChapter(animal.id)];
+  const confetti = makeConfetti(animal, screenW);
+  const btnText = readableOn(animal.color);
 
   return (
-    <Modal visible={visible} transparent animationType="none">
-      <Animated.View style={[styles.overlay, { opacity: opacityAnim }]}>
-        {/* 彩色纸屑效果 */}
-        <View style={styles.confettiContainer} pointerEvents="none">
-          {CONFETTI.map((item, i) => (
-            <Animated.Text
-              key={i}
-              style={[
-                styles.confetti,
-                {
-                  left: item.left,
-                  fontSize: item.size,
-                  opacity: confettiAnims[i].interpolate({
-                    inputRange: [0, 0.15, 0.8, 1],
-                    outputRange: [0, 1, 1, 0],
-                  }),
-                  transform: [
-                    {
-                      translateY: confettiAnims[i].interpolate({
-                        inputRange: [0, 1],
-                        outputRange: [-40, screenHeight],
-                      }),
-                    },
-                    {
-                      rotate: confettiAnims[i].interpolate({
-                        inputRange: [0, 1],
-                        outputRange: ['0deg', '240deg'],
-                      }),
-                    },
-                  ],
-                },
-              ]}
-            >
-              {item.emoji}
-            </Animated.Text>
-          ))}
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <View style={styles.overlay}>
+        {/* 动物主题色氛围光（三层同心圆模拟径向渐变） */}
+        <View pointerEvents="none" style={styles.ambient}>
+          <View style={[styles.ambientCircle, { width: 460, height: 460, borderRadius: 230, backgroundColor: hexToRgba(animal.color, 0.1) }]} />
+          <View style={[styles.ambientCircle, { width: 320, height: 320, borderRadius: 160, backgroundColor: hexToRgba(animal.color, 0.12) }]} />
+          <View style={[styles.ambientCircle, { width: 200, height: 200, borderRadius: 100, backgroundColor: hexToRgba(animal.color, 0.14) }]} />
+        </View>
+
+        {/* 彩屑飘落 */}
+        <View style={StyleSheet.absoluteFill} pointerEvents="none">
+          {visible
+            ? confetti.map((seed, i) => <ConfettiPiece key={`${animal.id}-${i}`} seed={seed} screenH={screenH} />)
+            : null}
         </View>
 
         <Animated.View
-          style={[
-            styles.container,
-            { borderTopColor: animal.color, borderTopWidth: 6 },
-            { transform: [{ scale: scaleAnim }, { rotate }] },
-          ]}
+          entering={ZoomIn.springify().damping(13).stiffness(120)}
+          style={[styles.card, { borderColor: hexToRgba(animal.color, 0.45) }]}
         >
-          <Text style={styles.congratsText}>
-            {CHAPTERS[getCreatureChapter(animal.id)].tabLabel} · 新朋友来啦！
-          </Text>
+          {/* 顶部主题色渐变条 */}
+          <LinearGradient
+            colors={[animal.color, lighten(animal.color, 0.4)]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            style={styles.accentBar}
+          />
 
-          <View style={[styles.animalBadge, { backgroundColor: animal.color + '25' }]}>
-            <VisualIcon spec={getAnimalVisual(animal)} size={68} color={animal.color} />
+          {/* 篇章徽章 */}
+          <Animated.View entering={FadeIn.delay(150)} style={[styles.chapterChip, { backgroundColor: hexToRgba(animal.color, 0.16) }]}>
+            <Text style={styles.chapterEmoji}>{chapter.emoji}</Text>
+            <Text style={[styles.chapterText, { color: lighten(animal.color, 0.45) }]}>
+              {chapter.tabLabel} · 新朋友来啦！
+            </Text>
+          </Animated.View>
+
+          {/* 登场舞台：光芒 + 光晕 + 徽章 */}
+          <View style={styles.stage}>
+            <Sunburst color={animal.color} />
+            <GlowRing color={animal.color} />
+            <Animated.View entering={ZoomIn.springify().damping(11).delay(120)}>
+              <LinearGradient
+                colors={[hexToRgba(animal.color, 0.3), hexToRgba(animal.color, 0.08)]}
+                style={[styles.badge, { borderColor: hexToRgba(animal.color, 0.65) }]}
+              >
+                <VisualIcon spec={getAnimalVisual(animal)} size={74} color={animal.color} />
+              </LinearGradient>
+            </Animated.View>
           </View>
 
-          <Text style={[styles.animalName, { color: animal.color }]}>{animal.name}</Text>
+          <Text style={[styles.name, { color: lighten(animal.color, 0.3) }]}>{animal.name}</Text>
 
-          <View style={styles.descContainer}>
-            <Text style={styles.description}>{animal.description}</Text>
+          <View style={[styles.descBox, { borderColor: hexToRgba(animal.color, 0.25) }]}>
+            <Text style={styles.desc}>{animal.description}</Text>
           </View>
 
           {onWatchIntro ? (
-            <TouchableOpacity
-              style={[styles.introBtn, { borderColor: animal.color + '66' }]}
+            <Pressable
               onPress={onWatchIntro}
+              style={({ pressed }) => [styles.introBtnWrap, pressed && styles.pressed]}
               accessibilityRole="button"
-              accessibilityLabel={`观看${animal.name}的十秒介绍`}
+              accessibilityLabel={`观看${animal.name}的故事短片`}
             >
-              <Ionicons name={APP_ICONS.enable} size={18} color={animal.color} />
-              <Text style={[styles.introBtnText, { color: animal.color }]}>
-                先看看它的介绍（10 秒）
-              </Text>
-            </TouchableOpacity>
+              <LinearGradient
+                colors={[animal.color, lighten(animal.color, 0.28)]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 0 }}
+                style={styles.introBtn}
+              >
+                <Ionicons name={APP_ICONS.enable} size={20} color={btnText} />
+                <Text style={[styles.introBtnText, { color: btnText }]}>看它的故事短片</Text>
+              </LinearGradient>
+            </Pressable>
           ) : null}
 
-          <TouchableOpacity
-            style={[styles.closeBtn, { backgroundColor: animal.color }]}
+          <Pressable
             onPress={onClose}
+            style={({ pressed }) => [styles.closeBtn, pressed && styles.pressed]}
             accessibilityRole="button"
             accessibilityLabel={`收下新朋友 ${animal.name}`}
           >
             <Text style={styles.closeBtnText}>太棒啦！继续探索</Text>
-          </TouchableOpacity>
+          </Pressable>
         </Animated.View>
-      </Animated.View>
+      </View>
     </Modal>
   );
 }
@@ -193,86 +285,127 @@ export default memo(UnlockModal);
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.6)',
+    backgroundColor: 'rgba(8,6,24,0.88)',
     justifyContent: 'center',
     alignItems: 'center',
     padding: SPACING.lg,
   },
-  confettiContainer: {
+  ambient: {
     position: 'absolute',
     top: 0,
     left: 0,
     right: 0,
     bottom: 0,
-    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  confetti: {
-    position: 'absolute',
-    top: 0,
-  },
-  container: {
-    backgroundColor: 'rgba(20,15,50,0.97)',
+  ambientCircle: { position: 'absolute' },
+  confettiStar: { position: 'absolute', top: 0, fontWeight: '900' },
+  confettiDot: { position: 'absolute', top: 0 },
+
+  card: {
+    backgroundColor: 'rgba(24,19,56,0.97)',
     borderRadius: RADIUS.xxl,
-    padding: SPACING.xl,
+    paddingHorizontal: SPACING.xl,
+    paddingBottom: SPACING.lg,
     alignItems: 'center',
     width: '100%',
     maxWidth: 360,
     overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: 'rgba(167,139,250,0.3)',
+    borderWidth: 1.5,
   },
-  congratsText: {
-    fontSize: FONTS.large,
-    fontWeight: '700',
-    color: 'rgba(255,255,255,0.85)',
+  accentBar: {
+    alignSelf: 'stretch',
+    height: 5,
+    marginHorizontal: -SPACING.xl,
+    marginBottom: SPACING.md,
+  },
+  chapterChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: 6,
+    borderRadius: RADIUS.full,
     marginBottom: SPACING.sm,
   },
-  animalBadge: {
-    width: 120,
-    height: 120,
-    borderRadius: 60,
+  chapterEmoji: { fontSize: 15 },
+  chapterText: { fontSize: FONTS.small, fontWeight: '800' },
+
+  stage: {
+    width: 220,
+    height: 200,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: SPACING.md,
+    marginBottom: SPACING.xs,
   },
-  animalName: {
+  sunburst: {
+    position: 'absolute',
+    width: 220,
+    height: 220,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ray: {
+    position: 'absolute',
+    width: 4,
+    height: 64,
+    borderRadius: 2,
+  },
+  glowRing: {
+    position: 'absolute',
+    width: 150,
+    height: 150,
+    borderRadius: 75,
+  },
+  badge: {
+    width: 136,
+    height: 136,
+    borderRadius: 68,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+  },
+
+  name: {
     fontSize: FONTS.heading,
-    fontWeight: '800',
-    marginBottom: SPACING.md,
+    fontWeight: '900',
+    marginBottom: SPACING.sm,
+    textAlign: 'center',
   },
-  descContainer: {
-    backgroundColor: 'rgba(255,255,255,0.08)',
+  descBox: {
+    backgroundColor: 'rgba(255,255,255,0.07)',
     borderRadius: RADIUS.lg,
     padding: SPACING.md,
-    marginBottom: SPACING.lg,
+    marginBottom: SPACING.md,
     width: '100%',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
   },
-  description: {
+  desc: {
     fontSize: FONTS.regular,
-    color: 'rgba(255,255,255,0.7)',
+    color: 'rgba(255,255,255,0.78)',
     textAlign: 'center',
     lineHeight: 26,
   },
+  introBtnWrap: { width: '100%', marginBottom: SPACING.sm },
   introBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    paddingVertical: SPACING.sm + 2,
-    borderRadius: RADIUS.full,
-    borderWidth: 1.5,
-    width: '100%',
-    marginBottom: SPACING.sm,
-  },
-  introBtnText: { fontSize: FONTS.small, fontWeight: '800' },
-  closeBtn: {
-    paddingHorizontal: SPACING.xl,
+    gap: 8,
     paddingVertical: SPACING.md,
     borderRadius: RADIUS.full,
+  },
+  introBtnText: { fontSize: FONTS.regular, fontWeight: '900' },
+  closeBtn: {
+    paddingVertical: SPACING.sm + 2,
+    paddingHorizontal: SPACING.xl,
+    borderRadius: RADIUS.full,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.3)',
     width: '100%',
     alignItems: 'center',
   },
-  closeBtnText: { fontSize: FONTS.regular, fontWeight: '700', color: COLORS.white },
+  closeBtnText: { fontSize: FONTS.body, fontWeight: '700', color: 'rgba(255,255,255,0.85)' },
+  pressed: { opacity: 0.85 },
 });
