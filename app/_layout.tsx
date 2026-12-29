@@ -1,5 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { LogBox } from 'react-native';
 import { Slot, router, useSegments } from 'expo-router';
+
+// 旧登录状态过期时 auth-js 会打这条 console.error，但 App 已正确处理
+// （清会话 → 引导重新登录），开发预览里不必弹红框吓人。仅忽略这一条已知无害信息。
+LogBox.ignoreLogs(['Invalid Refresh Token']);
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';

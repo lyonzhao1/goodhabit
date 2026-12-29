@@ -13,6 +13,7 @@ import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { useModeStore } from '../../src/store/modeStore';
 import { useChildStore } from '../../src/store/childStore';
+import { useAuthStore } from '../../src/store/authStore';
 import { fetchChildDashboard } from '../../src/services/dashboardService';
 import { getAnimalFactSafe, type AnimalMotion } from '../../src/constants/oceanAnimalFacts';
 import {
@@ -66,8 +67,10 @@ export default function OceanScreen() {
     () => children.find((c) => c.id === selectedChild?.id)?.total_points ?? 0
   );
 
+  const sessionUserId = useAuthStore((s) => s.session?.user?.id);
   useEffect(() => {
-    if (!selectedChild) return;
+    // 未登录不拉数据，避免启动时会话清理期间产生无意义报错
+    if (!selectedChild || !sessionUserId) return;
     let mounted = true;
     //  store 有新鲜数据时不必抢跑网络；这里只做一次轻量校验
     fetchChildDashboard(selectedChild.id)
@@ -80,7 +83,7 @@ export default function OceanScreen() {
     return () => {
       mounted = false;
     };
-  }, [selectedChild]);
+  }, [selectedChild, sessionUserId]);
 
   const meta = CHAPTERS[chapter];
   const creatures = useMemo(() => getChapterCreatures(chapter), [chapter]);

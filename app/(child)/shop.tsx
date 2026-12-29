@@ -101,7 +101,8 @@ export default function ChildShopScreen() {
     }
   }
 
-  useEffect(() => { loadData(); }, [selectedChild]);
+  // 登录状态就绪后再加载（loadData 内部已有 user 守卫）
+  useEffect(() => { loadData(); }, [selectedChild, user?.id]);
 
   async function handleRefresh() {
     setRefreshing(true);

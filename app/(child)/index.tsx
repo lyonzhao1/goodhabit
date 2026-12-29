@@ -20,6 +20,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useModeStore } from '../../src/store/modeStore';
 import { useChildStore } from '../../src/store/childStore';
+import { useAuthStore } from '../../src/store/authStore';
 import { completeTask } from '../../src/services/taskService';
 import {
   fetchChildDashboard,
@@ -188,7 +189,8 @@ export default function ChildTaskScreen() {
   }
 
   async function loadData() {
-    if (!selectedChild) return;
+    // 未登录不拉数据：启动时旧会话可能正在清理，抢跑只会产生无意义的报错
+    if (!selectedChild || !useAuthStore.getState().session) return;
     const seq = ++loadSeqRef.current;
     // 1) 缓存秒开：先渲染上次本地数据，零网络等待
     const cached = await readDashboardCache(selectedChild.id);
@@ -211,7 +213,9 @@ export default function ChildTaskScreen() {
     pending.forEach((c) => void c());
   }
 
-  useEffect(() => { loadData(); }, [selectedChild]);
+  // 登录状态就绪后再加载（会话恢复/重新登录都会触发）
+  const sessionUserId = useAuthStore((s) => s.session?.user?.id);
+  useEffect(() => { loadData(); }, [selectedChild, sessionUserId]);
 
   // 跨天自动刷新：本地零点 / 回到前台时重新拉取「今日完成」与积分，
   // 避免平板长期停留在儿童模式时，UI 仍显示昨天的完成状态。
