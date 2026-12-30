@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#10394a">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="referrer" content="no-referrer">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="好习惯">
+  <link rel="apple-touch-icon" sizes="180x180" href="/goodhabit/icon-180.png">
+  <link rel="manifest" href="/goodhabit/manifest.webmanifest">
+  <title>好习惯</title>
+  <style>
+    html,body,#root {height:100%;margin:0}
+    body {overflow:hidden;background:#fff9ed;overscroll-behavior:none}
+    #root {display:flex;height:100dvh}
+    input,textarea {font-size:max(16px,1em);-webkit-text-size-adjust:100%}
+    [role=button],img {-webkit-touch-callout:none;touch-action:manipulation}
+    [role=button] {-webkit-user-select:none;user-select:none}
+    #offline {background:#fff1ca;color:#573b16;font: bold 14px/1.5 system-ui;text-align:center;padding:5px}
+    #offline:not([hidden]) + #root {height:calc(100dvh - 31px)}
+  </style>
+<link rel="icon" href="/goodhabit/favicon.ico" /></head>
+<body>
+  <div id="offline" role="status" hidden>当前离线，记录可能未更新，请联网后打卡</div>
+  <div id="root"></div>
+  <noscript>请启用 JavaScript 后打开好习惯。</noscript>
+  <script>
+    function refreshStatus() { document.getElementById('offline').hidden = navigator.onLine }
+    refreshStatus()
+    window.addEventListener('online', refreshStatus)
+    window.addEventListener('offline', refreshStatus)
+    if ('serviceWorker' in navigator && location.protocol === 'https:') {
+      window.addEventListener('load', () => navigator.serviceWorker.register('/goodhabit/sw.js').catch(() => {}))
+    }
+  </script>
+<script src="/goodhabit/_expo/static/js/web/index-2d0f8c09e23a5b18ce9c2d13ec5a0af3.js" defer></script>
+</body>
+</html>
