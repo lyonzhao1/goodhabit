@@ -4,6 +4,7 @@ import {
   Easing,
   Image,
   Modal,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -129,8 +130,16 @@ export function IntroMovie({ dossier, onClose }: Props) {
       return;
     }
     // 资源无法解码或浏览器禁止自动播放时，退回设备朗读。
-    const timer = setTimeout(() => {
-      if (player.currentTime === 0) setFailedId(dossier.id);
+    // 网页首次下载录音可能超过 3.5 秒，加载期间继续等待，避免截断慢速请求。
+    let timer = setTimeout(() => {
+      if (player.currentTime > 0) return;
+      if (Platform.OS === 'web' && !player.isLoaded) {
+        timer = setTimeout(() => {
+          if (player.currentTime === 0) setFailedId(dossier.id);
+        }, 16500);
+      } else {
+        setFailedId(dossier.id);
+      }
     }, 3500);
     return () => clearTimeout(timer);
   }, [dossier?.id, recording, replay, paused, done]);
