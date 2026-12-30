@@ -206,7 +206,7 @@ export default function LoginScreen() {
 
             {/* 底部标语 */}
             <View style={styles.footer}>
-              <Text style={styles.footerText}>自律的最高境界，是自我驱动。</Text>
+              <Text style={styles.footerText}>{Platform.OS === "web" ? "在 Safari 点「共享」→「添加到主屏幕」" : "自律的最高境界，是自我驱动。"}</Text>
             </View>
 
           </ScrollView>

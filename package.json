@@ -52,7 +52,8 @@
     "test": "tsx --test tests/*.test.ts",
     "db:migrate": "node scripts/apply-migrations.mjs",
     "db:check": "node scripts/apply-migrations.mjs --verify",
-    "deploy": "node scripts/deploy.mjs"
+    "deploy": "node scripts/deploy.mjs",
+    "build:web": "node scripts/build-web.mjs"
   },
   "private": true
 }
