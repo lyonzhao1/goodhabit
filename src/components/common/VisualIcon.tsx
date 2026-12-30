@@ -21,7 +21,7 @@ interface VisualIconProps {
  * 导致整行文字跳动。
  */
 export default function VisualIcon({ spec, size = 24, color = '#FFFFFF', style }: VisualIconProps) {
-  const key = spec.friendId ?? spec.mci ?? spec.emoji;
+  const key = spec.friendId ?? spec.mci ?? spec.emoji ?? spec.ion;
   if (key && stickerFor(key)) return <Sticker id={key} size={size * 1.12} />;
 
   if (spec.dino) {

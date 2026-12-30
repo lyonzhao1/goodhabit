@@ -1,14 +1,17 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Ionicons } from '@expo/vector-icons';
 import { COLORS, FONTS, RADIUS, SPACING } from '../../constants/theme';
-import { APP_ICONS, MCI_PREFIX, getVectorTint, type MCIName } from '../../constants/icons';
+import { APP_ICONS, MCI_PREFIX, resolveTaskVisual, getVectorTint, type MCIName } from '../../constants/icons';
+
+import VisualIcon from './VisualIcon';
 
 interface IconPickerProps {
   choices: string[];
   value: string;
   onChange: (icon: string) => void;
   label?: string;
+  taskName?: string;
 }
 
 /**
@@ -24,6 +27,7 @@ export default function IconPicker({
   value,
   onChange,
   label = '图标',
+  taskName,
 }: IconPickerProps) {
   return (
     <View style={styles.wrap}>
@@ -39,11 +43,12 @@ export default function IconPicker({
           accessibilityRole="button"
           accessibilityLabel="按名称自动选择图标"
         >
-          <Ionicons
-            name={APP_ICONS.refresh}
-            size={18}
-            color={value === '' ? COLORS.primary : COLORS.textMuted}
-          />
+          {taskName !== undefined ? (
+            <VisualIcon spec={resolveTaskVisual(taskName)} size={22} />
+          ) : (
+            <Ionicons name={APP_ICONS.refresh} size={18}
+              color={value === '' ? COLORS.primary : COLORS.textMuted} />
+          )}
           <Text style={[styles.chipText, value === '' && styles.chipTextActive]}>自动</Text>
         </TouchableOpacity>
 
@@ -59,11 +64,7 @@ export default function IconPicker({
               accessibilityRole="button"
               accessibilityLabel={`选择图标 ${isVector ? mciName : choice}`}
             >
-              {isVector && mciName ? (
-                <MaterialCommunityIcons name={mciName} size={21} color={getVectorTint(mciName)} />
-              ) : (
-                <Text style={styles.emoji}>{choice}</Text>
-              )}
+              <VisualIcon spec={mciName ? { mci: mciName, tint: getVectorTint(mciName) } : { emoji: choice }} size={22} color={COLORS.primary} />
             </TouchableOpacity>
           );
         })}
@@ -99,5 +100,4 @@ const styles = StyleSheet.create({
   },
   chipText: { fontSize: FONTS.tiny, fontWeight: '600', color: COLORS.textMuted },
   chipTextActive: { color: COLORS.primary },
-  emoji: { fontSize: 20 },
 });

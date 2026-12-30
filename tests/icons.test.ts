@@ -94,3 +94,19 @@ test('所有矢量映射都带类别色，且无 emoji 混入', () => {
     }
   }
 });
+test('旧任务按名称补图，未匹配显示星星，保留家长手选', () => {
+  for (const [name, icon] of [
+    ['讲礼貌', 'human-greeting'], ['主动打招呼', 'human-greeting'],
+    ['吃蔬菜', 'carrot'], ['每天吃一点青菜', 'carrot'],
+    ['思维机学习100题', 'numeric'], ['口算20题', 'numeric'],
+    ['自己刷牙洗脸', 'toothbrush'], ['收拾玩具', 'teddy-bear'],
+    ['早睡早起', 'weather-night'], ['帮忙做家务', 'broom'],
+  ]) {
+    for (const stored of [null, '', 'mci:check-circle-outline']) {
+      assert.equal(resolveTaskVisual(name, stored).mci, icon);
+    }
+    assert.ok(TASK_ICON_CHOICES.includes('mci:' + icon));
+    assert.equal(resolveTaskVisual(name, 'mci:palette').mci, 'palette');
+  }
+  assert.equal(resolveTaskVisual('新的小挑战').ion, 'star');
+});

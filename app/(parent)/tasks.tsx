@@ -648,6 +648,7 @@ export default function ParentTasksScreen() {
             />
             <IconPicker
               choices={TASK_ICON_CHOICES}
+              taskName={newTaskName}
               value={newTaskIcon}
               onChange={setNewTaskIcon}
             />
@@ -683,6 +684,7 @@ export default function ParentTasksScreen() {
             />
             <IconPicker
               choices={TASK_ICON_CHOICES}
+              taskName={editTaskName}
               value={editTaskIcon}
               onChange={setEditTaskIcon}
             />

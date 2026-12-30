@@ -92,7 +92,7 @@ export const APP_ICONS = {
   weight: 'barbell-outline',
 
   // 兜底图标
-  taskFallback: 'checkmark-circle-outline',
+  taskFallback: 'star',
   rewardFallback: 'gift-outline',
 } satisfies Record<string, IoniconName>;
 
@@ -191,6 +191,25 @@ export const TASK_VECTORS: Record<string, { mci: MCIName; tint: string }> = {
   帮忙: { mci: 'home-heart', tint: TINT.social },
 };
 
+// 同一张绘本贴纸覆盖家长常用的不同说法，和原关键词一起按长度排序。
+function taskAliases(source: string, words: string[]) {
+  for (const word of words) TASK_VECTORS[word] = TASK_VECTORS[source];
+}
+TASK_VECTORS.蔬菜 = { mci: 'carrot', tint: TINT.meal };
+taskAliases('蔬菜', ['青菜', '吃菜', '胡萝卜', '西兰花', '不挑食']);
+taskAliases('问好', ['礼貌', '打招呼', '问候', '说你好', '说再见']);
+taskAliases('数数', ['思维机', '思维训练', '学习机', '口算', '数学', '算术', '数字', '做题', '算题', '加减法']);
+taskAliases('阅读', ['绘本', '读书', '读绘本', '朗读', '学习', '识字', '古诗', '拼音', '英语']);
+taskAliases('收拾玩具', ['整理玩具', '收玩具', '玩具归位']);
+taskAliases('早睡', ['睡觉', '按时睡', '早睡早起']);
+taskAliases('起床', ['早起']);
+taskAliases('换衣服', ['穿衣服', '穿外套']);
+taskAliases('吃饭', ['早餐', '午餐', '晚餐', '光盘']);
+taskAliases('喝水', ['饮水', '喝温水']);
+taskAliases('运动', ['跑步', '踢球', '体操', '锻炼']);
+taskAliases('画画', ['绘画', '涂色', '美术']);
+taskAliases('刷牙', ['刷牙洗脸']);
+
 // ============================================================
 // 礼物图标（矢量 + 类别色）
 // ============================================================
@@ -255,7 +274,7 @@ const TASK_VECTOR_CHOICES: string[] = [
   'shoe-sneaker', 'hanger', 'sleep', 'weather-night', 'alarm',
   'soccer', 'basketball', 'jump-rope', 'walk', 'tree', 'yoga',
   'broom', 'spray-bottle', 'teddy-bear', 'sprout', 'handshake',
-  'human-greeting', 'hand-heart', 'ear-hearing', 'home-heart',
+  'carrot', 'human-greeting', 'hand-heart', 'ear-hearing', 'home-heart',
 ].map((n) => MCI_PREFIX + n);
 
 const REWARD_VECTOR_CHOICES: string[] = [
@@ -293,10 +312,14 @@ function findLongestMatch(keys: string[], name: string): string | null {
 
 /** 解析任务图标：家长显式指定 > 关键词矢量匹配 > 矢量兜底 */
 export function resolveTaskVisual(name: string, storedIcon?: string | null): IconSpec {
-  if (storedIcon) return parseStoredIcon(storedIcon);
+  // 历史通用对勾不代表任务内容，按自动模式重新匹配。
+  const icon = storedIcon?.trim();
+  if (icon && !['mci:check-circle-outline', 'checkmark-circle-outline'].includes(icon)) {
+    return parseStoredIcon(icon);
+  }
   const key = findLongestMatch(TASK_VECTOR_KEYS, name);
   if (key) return { ...TASK_VECTORS[key] };
-  return { ion: APP_ICONS.taskFallback, tint: '#7C5CFC' };
+  return { ion: APP_ICONS.taskFallback, tint: '#FFB347' };
 }
 
 /** 解析礼物图标：家长显式指定 > 关键词矢量匹配 > 矢量兜底 */
