@@ -2,7 +2,7 @@
 
 给幼儿园家庭用的习惯打卡应用。家长和孩子共用一台设备，家长设定任务和心愿，孩子完成任务后摘星星、兑换礼物，逐步认识 20 位海洋伙伴和 18 位史前伙伴。
 
-**安卓使用内部安装包，苹果端采用 PWA（渐进式网页应用）。** 安卓已发布家庭内测版。苹果端用 Safari 打开[好习惯网页版](https://goodhabit-family--home.expo.app/)。维护者可先读[项目记忆](PROJECT_MEMORY.md)，了解设计取舍、线上故障和验证方法。
+**安卓使用内部安装包，苹果端采用 PWA（渐进式网页应用）。** 安卓已发布家庭内测版。苹果端用 Safari 打开[好习惯网页版](https://lyonzhao1.github.io/goodhabit/)。维护者可先读[项目记忆](PROJECT_MEMORY.md)，了解设计取舍、线上故障和验证方法。
 
 ## 上手体验
 
@@ -75,15 +75,26 @@ npm run android
 
 iPhone 和 iPad 复用现有 Web 页面与 Supabase 账号体系。当前交付路线是通过 Safari 安装到主屏幕，无需为这条路线制作 IPA 或走 TestFlight。
 
-用 Safari 打开[好习惯](https://goodhabit-family--home.expo.app/)，点「共享」→「添加到主屏幕」，如有「作为网页 App 打开」选项则开启，再点「添加」。建议先添加，再从桌面打开并登录。[苹果官方操作说明](https://support.apple.com/zh-cn/guide/iphone/iph42ab2f3a7/ios)
+用 Safari 打开[好习惯](https://lyonzhao1.github.io/goodhabit/)，点「共享」→「添加到主屏幕」，如有「作为网页 App 打开」选项则开启，再点「添加」。建议先添加，再从桌面打开并登录。[苹果官方操作说明](https://support.apple.com/zh-cn/guide/iphone/iph42ab2f3a7/ios)
 
-开发者登录本项目的 Expo 账号后执行以下命令，先验证新版本网址，再将固定入口 home 指向该版本。
+网站由 GitHub Pages 从 `gh-pages` 分支根目录发布。首次从旧 Expo 网址迁移时，重新添加主屏幕图标并用原账号登录。浏览器本地照片和引导状态不会随域名迁移。
+
+在仓库根目录执行以下命令更新网站。专用临时目录仅用于发布，避免覆盖开发文件。保留 `.nojekyll` 以便加载 `_expo` 目录。
 
 ```bash
-npm run build:web
-eas deploy --export-dir web-build --no-source-maps
-eas deploy:alias --alias home --id <部署标识>
+set -e
+npm run build:web -- --pages
+git fetch origin gh-pages
+site=$(mktemp -d)
+git worktree add --detach "$site" origin/gh-pages
+rsync -a --delete --exclude=.git web-build/ "$site/"
+git -C "$site" add -A
+git -C "$site" commit -m "更新好习惯网页版"
+git -C "$site" push origin HEAD:gh-pages
+git worktree remove "$site"
 ```
+
+原站保留作备用。直接执行 `npm run build:web` 生成根目录版本，不能混用两个站点的产物。
 
 - 每次发布检查首页、登录和重置密码页能直接刷新，并检查主屏幕图标和应用清单。安卓热更新不会更新网站。
 - 网站只主动缓存静态资源，离线时显示提示。打卡、兑换和播放故事需要联网。照片和首次引导记录保存在设备上，Safari 和主屏幕可能各自保存一份。
