@@ -1,4 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import FirstGuide from '../src/components/common/FirstGuide';
 import { LogBox } from 'react-native';
 import { Slot, router, useSegments } from 'expo-router';
 
@@ -18,6 +20,8 @@ import { COLORS, FONTS } from '../src/constants/theme';
 // 超时时间：5秒内如果 getSession 未返回，则跳过等待直接进入登录页
 const SESSION_TIMEOUT_MS = 5000;
 
+const GUIDE_KEY = 'goodhabit-guide-seen';
+
 function AuthGuard() {
   const { session, loading, setSession } = useAuthStore();
   const { mode } = useModeStore();
@@ -33,6 +37,22 @@ function AuthGuard() {
     setModeHydrated(useModeStore.persist.hasHydrated());
     return useModeStore.persist.onFinishHydration(() => setModeHydrated(true));
   }, []);
+
+  const [guide, setGuide] = useState<'checking' | 'show' | 'done'>('checking');
+  const checked = useRef(false);
+  useEffect(() => {
+    if (loading || !modeHydrated || checked.current) return;
+    checked.current = true;
+    // 旧安装已有登录或模式记录，升级后无需重新引导。
+    AsyncStorage.multiGet([GUIDE_KEY, 'goodhabit-last-email', 'goodhabit-mode'])
+      .then(([seen, email, savedMode]) => {
+        const skip = seen[1] || email[1] || savedMode[1] || session || segments[1] === 'reset-password';
+        setGuide(skip ? 'done' : 'show');
+        // 首次展示即记住，跳过、切换账号或中途退出也不重复弹出。
+        if (!seen[1]) void AsyncStorage.setItem(GUIDE_KEY, '1').catch(() => {});
+      })
+      .catch(() => setGuide('done'));
+  }, [loading, modeHydrated, session, segments]);
 
   // 会话失效兜底：平台侧偶发 JWT 被拒时，清掉本地会话并引导重新登录，
   // 避免 App 一直 401 卡在空数据界面
@@ -99,7 +119,7 @@ function AuthGuard() {
     }
   }, [session, loading, mode, modeHydrated, segments]);
 
-  if (loading || !modeHydrated) {
+  if (loading || !modeHydrated || guide === 'checking') {
     return (
       <View style={styles.loadingContainer}>
         <ActivityIndicator size="large" color={COLORS.primary} />
@@ -108,6 +128,7 @@ function AuthGuard() {
     );
   }
 
+  if (guide === 'show') return <FirstGuide onFinish={() => setGuide('done')} />;
   return <Slot />;
 }
 
