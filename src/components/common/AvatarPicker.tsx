@@ -81,7 +81,7 @@ export function AvatarPicker({ name, color, onColor, value, onChange, onPicking,
           </TouchableOpacity>
         </View>
       </View>
-      <Text style={s.note}>照片和贴纸只保存在这台设备上</Text>
+      <Text style={s.note}>头像会同步到同一家庭账号，照片仅保存缩略图</Text>
       <View style={s.row}>
         {(['ocean', 'dino'] as const).map(key => (
           <TouchableOpacity key={key} style={[s.tab, chapter === key && s.activeTab]}

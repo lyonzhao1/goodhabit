@@ -52,7 +52,7 @@ function AddChildForm() {
         try {
           await saveAvatar(child.id, avatar);
         } catch {
-          notify('孩子已添加，头像未保存', '请检查设备剩余空间，再点孩子的头像重试。');
+          notify('孩子已添加，头像未保存', '请检查网络，再点孩子的头像重试。');
         }
       }
 

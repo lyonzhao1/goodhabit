@@ -417,7 +417,7 @@ export default function ChildTaskScreen() {
         >
           <View style={styles.scoreRow}>
             <View style={styles.avatarRing}>
-              <Avatar childId={selectedChild.id} name={selectedChild.name} color={selectedChild.avatar_color} size={58} />
+              <Avatar childId={selectedChild.id} parentId={selectedChild.parent_id} name={selectedChild.name} color={selectedChild.avatar_color} size={58} />
             </View>
             <View style={styles.childInfo}>
               <Text style={styles.childName} numberOfLines={1}>{selectedChild.name}</Text>

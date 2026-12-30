@@ -30,7 +30,7 @@ import {
   getCompletionHistory,
 } from '../../../src/services/taskService';
 import { adjustPoints, getPointAdjustments } from '../../../src/services/pointService';
-import { Avatar, saveAvatar, useAvatar } from '../../../src/components/common/Avatar';
+import { Avatar, clearLocalAvatar, saveAvatar, useAvatar } from '../../../src/components/common/Avatar';
 import { AvatarPicker } from '../../../src/components/common/AvatarPicker';
 import type { AvatarChoice } from '../../../src/store/avatarStore';
 import { Card } from '../../../src/components/common/Card';
@@ -84,7 +84,7 @@ export default function ChildDetailScreen() {
   const [addingDefaults, setAddingDefaults] = useState(false);
 
   // 头像草稿仅在保存后同步到其他页面，取消时保留原图。
-  const savedAvatar = useAvatar(id);
+  const savedAvatar = useAvatar(child?.id, child?.parent_id);
   const [draft, setDraft] = useState<AvatarChoice>();
   const [picking, setPicking] = useState(false);
   const [editModal, setEditModal] = useState(false);
@@ -293,7 +293,7 @@ export default function ChildDetailScreen() {
         try {
           await saveAvatar(id, draft);
         } catch {
-          notify('头像未保存', '请检查设备剩余空间后再试。名字和颜色已保留。');
+          notify('头像未保存', '请检查网络后再试。名字和颜色已保留。');
           return;
         }
       }
@@ -312,7 +312,7 @@ export default function ChildDetailScreen() {
     try {
       await deleteChild(child.id);
       removeChild(child.id);
-      await saveAvatar(child.id, null).catch(() => notify('孩子已删除', '本机头像清理失败，请检查设备存储。'));
+      await clearLocalAvatar(child.id).catch(() => notify('孩子已删除', '本机头像清理失败，请检查设备存储。'));
       setDeleteModal(false);
       router.back();
     } catch (e: any) {
@@ -374,7 +374,7 @@ export default function ChildDetailScreen() {
           </View>
         </TouchableOpacity>
         <TouchableOpacity style={styles.childInfo} onPress={openEdit} accessibilityRole="button" accessibilityLabel="编辑名字和头像">
-          <Avatar childId={child.id} name={child.name} color={child.avatar_color} size={40} />
+          <Avatar childId={child.id} parentId={child.parent_id} name={child.name} color={child.avatar_color} size={40} />
           <View style={{ flexShrink: 1 }}>
             <Text numberOfLines={1} style={styles.childName}>{child.name}</Text>
             <Text numberOfLines={1} style={styles.childPoints}>

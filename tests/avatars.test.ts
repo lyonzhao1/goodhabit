@@ -71,3 +71,38 @@ test('居中裁切不拉伸，不越界，兼容横图、竖图和奇数尺寸',
     }
   }
 });
+
+test('两台设备迁移、照片和贴纸互换，清空后旧设备不能恢复旧图', async () => {
+  const rows = new Map<string, string | null>();
+  const cloud = {
+    async read(id: string) { return rows.get(id); },
+    async write(id: string, value: string | null, migrate: boolean) {
+      if (!migrate || !rows.has(id)) rows.set(id, value);
+    },
+  };
+  const a = local(), b = local();
+  await createAvatarStore(a).getState().save('小鱼', photo);
+  await createAvatarStore(b).getState().save('小鱼', 2);
+  const first = createAvatarStore(a, cloud).getState();
+  const second = createAvatarStore(b, cloud);
+  await first.load('小鱼');
+  await second.getState().load('小鱼');
+  assert.equal(second.getState().choices['小鱼'], photo);
+  await second.getState().save('小鱼', 1);
+  await first.load('小鱼');
+  assert.equal([...a.values.values()][0], '1');
+  await first.save('小鱼', null);
+  await second.getState().load('小鱼');
+  assert.equal(rows.get('小鱼'), null);
+  assert.equal(b.values.size, 0);
+});
+
+test('断网保留旧头像，云端保存失败不假报成功', async () => {
+  const disk = local();
+  await createAvatarStore(disk).getState().save('小鱼', 2);
+  const fail = async () => { throw Error('离线'); };
+  const store = createAvatarStore(disk, { read: fail, write: fail });
+  await assert.rejects(store.getState().load('小鱼'));
+  await assert.rejects(store.getState().save('小鱼', photo));
+  assert.equal(store.getState().choices['小鱼'], 2);
+});

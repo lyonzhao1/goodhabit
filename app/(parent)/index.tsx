@@ -159,7 +159,7 @@ export default function ParentHomeScreen() {
                     accessibilityRole="button"
                     accessibilityLabel={`给${child.name}换头像`}
                   >
-                    <Avatar childId={child.id} name={child.name} color={child.avatar_color} size={60} />
+                    <Avatar childId={child.id} parentId={child.parent_id} name={child.name} color={child.avatar_color} size={60} />
                     <View style={styles.editBadge}>
                       <Ionicons name={APP_ICONS.edit} size={14} color={COLORS.white} />
                     </View>

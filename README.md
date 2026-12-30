@@ -77,7 +77,7 @@ iPhone 和 iPad 复用现有 Web 页面与 Supabase 账号体系。当前交付�
 
 用 Safari 打开[好习惯](https://lyonzhao1.github.io/goodhabit/)，点「共享」→「添加到主屏幕」，如有「作为网页 App 打开」选项则开启，再点「添加」。建议先添加，再从桌面打开并登录。[苹果官方操作说明](https://support.apple.com/zh-cn/guide/iphone/iph42ab2f3a7/ios)
 
-网站由 GitHub Pages 从 `gh-pages` 分支根目录发布。首次从旧 Expo 网址迁移时，重新添加主屏幕图标并用原账号登录。浏览器本地照片和引导状态不会随域名迁移。
+网站由 GitHub Pages 从 `gh-pages` 分支根目录发布。首次从旧 Expo 网址迁移时，重新添加主屏幕图标并用原账号登录。新域名无法读取旧域名的本地数据。若头像仅存在旧 Expo 站点，需要在新版重选。
 
 在仓库根目录执行以下命令更新网站。专用临时目录仅用于发布，避免覆盖开发文件。保留 `.nojekyll` 以便加载 `_expo` 目录。
 
@@ -117,7 +117,7 @@ git worktree remove "$site"
 - `tasks` 和 `task_completions` 记录任务与打卡。服务端按孩子档案时区判定日期。连续打卡、每周小结见[迁移 010](supabase/migrations/010_streak_and_weekly.sql)。
 - `children.total_points` 驱动图鉴解锁，`current_points` 用于兑换。打卡走 `complete_task`，调分走 `adjust_points`，调整记录在 `point_adjustments`。
 - `rewards` 和 `reward_redemptions` 记录库存和兑换。使用 `request_redemption` 同时校验并扣减积分、库存。兑现和撤销分别走 `mark_fulfilled`、`undo_redemption`。禁止用界面缓存直接改余额。
-- 头像底色随孩子档案保存。贴纸编号和 256×256 JPEG 缩略图按孩子 ID 存在本机。换设备需重选，删除孩子时清除对应本地头像。
+- 头像底色随孩子档案保存。贴纸编号或 256×256 JPEG 缩略图保存在 Supabase 的私有头像表中，按家庭隔离。请先应用[迁移 013](supabase/migrations/013_child_avatars.sql)。先在保留头像的设备上打开新版，进入孩子页面即可补传。云端已有记录时以云端为准。另一台设备重新进入该页即可刷新。恢复姓名保留空值，防止旧设备补传。删除档案时级联清除云端记录，并清理操作设备上的缓存。
 - 首页读取 `child_dashboard`。星愿池先读取基础面板，再并行查询有效礼物和最近 30 条兑换记录。两种缓存分开，当天有效。旧客户端仍会请求合并结果，需保留[迁移 012](supabase/migrations/012_shop_jsonb.sql)的兼容性。
 
 ### 增加一位动物伙伴
