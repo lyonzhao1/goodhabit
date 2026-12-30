@@ -21,7 +21,7 @@
       "bundleIdentifier": "com.goodhabit.app"
     },
     "android": {
-      "versionCode": 2,
+      "versionCode": 3,
       "allowBackup": false,
       "adaptiveIcon": {
         "foregroundImage": "./assets/android-icon-foreground.png",
