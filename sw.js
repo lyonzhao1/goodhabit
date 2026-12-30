@@ -1,6 +1,6 @@
 // 只保存同源的静态页面与带版本号的资源。音频分段、账户和数据请求交给浏览器。
 const root = new URL(self.registration.scope).pathname;
-const cacheName = 'goodhabit-static-7b01b3e57c6e720e';
+const cacheName = 'goodhabit-static-76a435824ef647b2';
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(cacheName);
